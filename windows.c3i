@@ -1,0 +1,1805 @@
+// =====================================================================
+// windows.c3i -- Win32 API bindings for C3 (windows.h equivalent)
+// =====================================================================
+//
+// A single, comprehensive Win32 binding for C3 covering the most
+// commonly-used APIs across Kernel32, User32, Gdi32, Advapi32 and
+// Shell32. Designed as a counterpart to the C/C++ windows.h umbrella.
+//
+// Conventions:
+//  * All identifiers use the "Win32_" prefix to stay consistent with
+//    the official C3 stdlib bindings (std::os::win32) and to avoid
+//    colliding with C3's own keywords/types.
+//  * Functions are lowerCamelCase in C3 (e.g. messageBoxW) and use
+//    @cname to bind to the PascalCase Windows symbol.
+//  * Windows W (Unicode/UTF-16) variants are the primary form; ANSI
+//    variants are provided alongside.
+//  * Both 'A' and 'W' externs are declared explicitly, and a bare
+//    macro name resolves to the W variant for ergonomics.
+//  * Linking against the system DLLs is configured by the consumer
+//    application's project.json (linked-libraries) -- see the
+//    accompanying manifest.json in this .c3l for the recommended set.
+//
+// Module loading: this file is gated by @if(env::WIN32) and compiles
+// away on non-Windows targets. To import it on Windows:
+//
+//      import windows;          // top-level (base types, constants)
+//      import winuser;          // optional convenience submodules
+//
+// The convenience submodules re-export the relevant subset if you
+// prefer named imports.
+// =====================================================================
+
+module windows @if(env::WIN32);
+
+// =====================================================================
+// 1. Fundamental integer & handle types (mirrors windef.h / winnt.h)
+// =====================================================================
+
+alias Win32_BOOL      = int;
+alias Win32_BOOLEAN   = char;
+alias Win32_BYTE      = char;
+alias Win32_CCHAR     = char;
+alias Win32_CHAR      = char;
+alias Win32_UCHAR     = char;
+alias Win32_WCHAR     = Char16;
+alias Win32_TCHAR     = Win32_WCHAR;
+alias Win32_TBYTE     = Win32_WCHAR;
+alias Win32_WORD      = ushort;
+alias Win32_USHORT    = ushort;
+alias Win32_DWORD     = uint;
+alias Win32_ULONG     = uint;
+alias Win32_DWORD32   = uint;
+alias Win32_ULONG32   = uint;
+alias Win32_DWORDLONG = ulong;
+alias Win32_ULONGLONG = ulong;
+alias Win32_ULONG64   = ulong;
+alias Win32_QWORD     = ulong;
+alias Win32_SHORT     = short;
+alias Win32_INT       = int;
+alias Win32_INT8      = ichar;
+alias Win32_INT16     = short;
+alias Win32_INT32     = int;
+alias Win32_INT64     = long;
+alias Win32_LONGLONG  = long;
+alias Win32_LONG      = int;
+alias Win32_LONG32    = int;
+alias Win32_LONG64    = long;
+alias Win32_FLOAT     = float;
+alias Win32_DOUBLE    = double;
+alias Win32_HALF_PTR  = int;
+alias Win32_UHALF_PTR = uint;
+
+alias Win32_POINTER_32        = uint;
+alias Win32_POINTER_64        = uptr;
+alias Win32_POINTER_SIGNED    = iptr;
+alias Win32_POINTER_UNSIGNED  = uptr;
+
+// Pointer-width integers. Use iptr / uptr; their size matches the
+// target's natural pointer size, which Win32 LONG_PTR / ULONG_PTR
+// also depend on.
+alias Win32_INT_PTR   = iptr;
+alias Win32_UINT_PTR  = uptr;
+alias Win32_LONG_PTR  = iptr;
+alias Win32_ULONG_PTR = uptr;
+alias Win32_DWORD_PTR = Win32_ULONG_PTR;
+
+// Generic Win32 types used by virtue of being pointers.
+alias Win32_PVOID       = void*;
+alias Win32_LPCVOID     = void*;
+alias Win32_FARPROC     = void*;
+alias Win32_HANDLE      = Win32_PVOID;
+
+// GDI / USER specialisations of HANDLE.
+alias Win32_HACCEL      = Win32_HANDLE;
+alias Win32_HBITMAP     = Win32_HANDLE;
+alias Win32_HBRUSH      = Win32_HANDLE;
+alias Win32_HCOLORSPACE = Win32_HANDLE;
+alias Win32_HCURSOR     = Win32_HANDLE;
+alias Win32_HCONV       = Win32_HANDLE;
+alias Win32_HCONVLIST   = Win32_HANDLE;
+alias Win32_HDC         = Win32_HANDLE;
+alias Win32_HDDEDATA    = Win32_HANDLE;
+alias Win32_HDESK       = Win32_HANDLE;
+alias Win32_HDROP       = Win32_HANDLE;
+alias Win32_HDWP        = Win32_HANDLE;
+alias Win32_HFONT       = Win32_HANDLE;
+alias Win32_HGDIOBJ     = Win32_HANDLE;
+alias Win32_HGLOBAL     = Win32_HANDLE;
+alias Win32_HHOOK       = Win32_HANDLE;
+alias Win32_HICON       = Win32_HANDLE;
+alias Win32_HINSTANCE   = Win32_HANDLE;
+alias Win32_HKEY        = Win32_HANDLE;
+alias Win32_HKL         = Win32_HANDLE;
+alias Win32_HLOCAL      = Win32_HANDLE;
+alias Win32_HMENU       = Win32_HANDLE;
+alias Win32_HMETAFILE   = Win32_HANDLE;
+alias Win32_HMODULE     = Win32_HANDLE;
+alias Win32_HMONITOR    = Win32_HANDLE;
+alias Win32_HPALETTE    = Win32_HANDLE;
+alias Win32_HPEN        = Win32_HANDLE;
+alias Win32_HRGN        = Win32_HANDLE;
+alias Win32_HRSRC       = Win32_HANDLE;
+alias Win32_HSZ         = Win32_HANDLE;
+alias Win32_HWINSTA     = Win32_HANDLE;
+alias Win32_HWND        = Win32_HANDLE;
+
+// Useful aliases exposed by Win32 itself.
+alias Win32_HRESULT        = Win32_LONG;
+alias Win32_NTSTATUS       = Win32_LONG;
+alias Win32_LCID           = Win32_DWORD;
+alias Win32_LANGID         = Win32_WORD;
+alias Win32_LCTYPE         = Win32_DWORD;
+alias Win32_LGRPID         = Win32_DWORD;
+alias Win32_ATOM           = Win32_WORD;
+alias Win32_COLORREF       = Win32_DWORD;
+alias Win32_SOCKET         = Win32_HANDLE;
+alias Win32_CRITICAL_SECTION @if(env::ARCH_32_BIT) = ulong[6];
+alias Win32_CRITICAL_SECTION @if(env::ARCH_64_BIT) = ulong[5];
+alias Win32_SRWLOCK        = Win32_PVOID;
+alias Win32_CONDITION_VARIABLE = Win32_PVOID;
+alias Win32_INIT_ONCE      = Win32_PVOID;
+
+alias Win32_SIZE_T  = usz;
+alias Win32_SSIZE_T = sz;
+alias Win32_USN     = Win32_LONGLONG;
+
+// LP/P (pointer) text & data aliases mirroring Win32 naming.
+alias Win32_LPSTR    = Win32_CHAR*;
+alias Win32_LPCSTR   = Win32_CCHAR*;
+alias Win32_LPWSTR   = Win32_WCHAR*;
+alias Win32_LPCWSTR  = Win32_WCHAR*;
+alias Win32_LPTSTR   = Win32_LPWSTR;
+alias Win32_LPCTSTR  = Win32_LPCWSTR;
+
+alias Win32_PSTR     = Win32_CHAR*;
+alias Win32_PCSTR    = Win32_CHAR*;
+alias Win32_PWSTR    = Win32_WCHAR*;
+alias Win32_PCWSTR   = Win32_WCHAR*;
+alias Win32_PTSTR    = Win32_LPWSTR;
+alias Win32_PCTSTR   = Win32_LPCWSTR;
+alias Win32_PTCHAR   = Win32_TCHAR*;
+alias Win32_PTBYTE   = Win32_TBYTE*;
+
+alias Win32_PBOOL    = Win32_BOOL*;
+alias Win32_PBOOLEAN = Win32_BOOLEAN*;
+alias Win32_PBYTE    = Win32_BYTE*;
+alias Win32_PCHAR    = Win32_CHAR*;
+alias Win32_PCCHAR   = Win32_CCHAR*;
+alias Win32_PWCHAR   = Win32_WCHAR*;
+alias Win32_PWORD    = Win32_WORD*;
+alias Win32_PDWORD   = Win32_DWORD*;
+alias Win32_PDWORD32 = Win32_DWORD32*;
+alias Win32_PDWORD64 = Win32_DWORD64*;
+alias Win32_PSHORT   = Win32_SHORT*;
+alias Win32_PINT     = Win32_INT*;
+alias Win32_PINT8    = Win32_INT8*;
+alias Win32_PINT16   = Win32_INT16*;
+alias Win32_PINT32   = Win32_INT32*;
+alias Win32_PINT64   = Win32_INT64*;
+alias Win32_PINTPTR  = Win32_INT_PTR*;
+alias Win32_PUINT    = Win32_UINT*;
+alias Win32_PUINT8   = Win32_UINT8;
+alias Win32_PUINT16  = Win32_UINT16;
+alias Win32_PUINT32  = Win32_UINT32;
+alias Win32_PUINT64  = Win32_UINT64;
+alias Win32_PUINTPTR = Win32_UINT_PTR*;
+alias Win32_PLONG    = Win32_LONG*;
+alias Win32_PULONG   = Win32_ULONG*;
+alias Win32_PLONGLONG= Win32_LONGLONG*;
+alias Win32_PULONGLONG= Win32_ULONGLONG*;
+alias Win32_PLONG_PTR= Win32_LONG_PTR*;
+alias Win32_PULONG_PTR= Win32_ULONG_PTR*;
+alias Win32_PLONG32  = Win32_LONG32*;
+alias Win32_PULONG32 = Win32_ULONG32*;
+alias Win32_PLONG64  = Win32_LONG64*;
+alias Win32_PULONG64 = Win32_ULONG64*;
+alias Win32_PHALFPTR = Win32_HALF_PTR*;
+alias Win32_PUHALFPTR= Win32_UHALF_PTR*;
+alias Win32_PSIZE_T  = Win32_SIZE_T*;
+alias Win32_PSSIZE_T = Win32_SSIZE_T*;
+alias Win32_LPCOLORREF = Win32_DWORD*;
+alias Win32_LPCBYTE = Win32_BYTE*;
+alias Win32_REGSAM = Win32_DWORD;
+alias Win32_SAM = Win32_DWORD;
+alias Win32_LSTATUS = Win32_LONG;
+alias Win32_PFLOAT   = Win32_FLOAT*;
+
+alias Win32_LPBOOL     = Win32_PBOOL;
+alias Win32_LPBYTE     = Win32_PBYTE;
+alias Win32_LPDWORD    = Win32_PDWORD;
+alias Win32_LPINT      = Win32_PINT;
+alias Win32_LPLONG     = Win32_PLONG;
+alias Win32_LPWORD     = Win32_PWORD;
+alias Win32_LPVOID     = Win32_PVOID;
+alias Win32_LPHANDLE   = Win32_HANDLE*;
+alias Win32_PHANDLE    = Win32_HANDLE*;
+alias Win32_LPCVOID2   = Win32_LPCVOID;
+
+// WPARAM / LPARAM are size-of-pointer integers which differ on 32/64.
+alias Win32_WPARAM = Win32_UINT_PTR;
+alias Win32_LPARAM = Win32_LONG_PTR;
+alias Win32_LRESULT= Win32_LONG_PTR;
+
+const Win32_HANDLE INVALID_HANDLE_VALUE = (Win32_HANDLE)(uptr)-1;
+
+// =====================================================================
+// 2. Frequently-used structs (mirrors windef.h, winnt.h, etc.)
+// =====================================================================
+
+struct Win32_POINT
+{
+	Win32_LONG x;
+	Win32_LONG y;
+}
+struct Win32_POINTF
+{
+	float x;
+	float y;
+}
+struct Win32_POINTL
+{
+	Win32_LONG x;
+	Win32_LONG y;
+}
+struct Win32_RECT
+{
+	Win32_LONG left;
+	Win32_LONG top;
+	Win32_LONG right;
+	Win32_LONG bottom;
+}
+struct Win32_RECTL
+{
+	Win32_LONG left;
+	Win32_LONG top;
+	Win32_LONG right;
+	Win32_LONG bottom;
+}
+struct Win32_SIZE
+{
+	Win32_LONG cx;
+	Win32_LONG cy;
+}
+struct Win32_SIZEL
+{
+	Win32_LONG cx;
+	Win32_LONG cy;
+}
+
+alias Win32_PPOINT  = Win32_POINT*;
+alias Win32_PPOINTL = Win32_POINTL*;
+alias Win32_PRECT   = Win32_RECT*;
+alias Win32_PRECTL  = Win32_RECTL*;
+alias Win32_PSIZE   = Win32_SIZE*;
+alias Win32_PSIZEL  = Win32_SIZEL*;
+alias Win32_LPRECT  = Win32_PRECT;
+alias Win32_LPPOINT = Win32_PPOINT;
+
+struct Win32_FILETIME
+{
+	Win32_DWORD dwLowDateTime;
+	Win32_DWORD dwHighDateTime;
+}
+struct Win32_SYSTEMTIME
+{
+	Win32_WORD wYear;
+	Win32_WORD wMonth;
+	Win32_WDAY wDayOfWeek;
+	Win32_WORD wDay;
+	Win32_WORD wHour;
+	Win32_WORD wMinute;
+	Win32_WORD wSecond;
+	Win32_WORD wMilliseconds;
+}
+alias Win32_WDAY = Win32_WORD;
+alias Win32_LPSYSTEMTIME = Win32_SYSTEMTIME*;
+alias Win32_LPFILETIME   = Win32_FILETIME*;
+
+struct Win32_GUID
+{
+	CULong  data1;
+	CUShort data2;
+	CUShort data3;
+	char[8] data4;
+}
+alias Win32_LPGUID = Win32_GUID*;
+alias Win32_LPCGUID = Win32_GUID*;
+alias Win32_REFGUID  = Win32_GUID*;
+alias Win32_REFIID   = Win32_GUID*;
+alias Win32_REFCLSID = Win32_GUID*;
+
+union Win32_LARGE_INTEGER
+{
+	struct
+	{
+		Win32_DWORD lowPart;
+		Win32_LONG  highPart;
+	}
+	Win32_LONGLONG quadPart;
+}
+union Win32_ULARGE_INTEGER
+{
+	struct
+	{
+		Win32_DWORD lowPart;
+		Win32_DWORD highPart;
+	}
+	Win32_ULONGLONG quadPart;
+}
+alias Win32_PLARGE_INTEGER  = Win32_LARGE_INTEGER*;
+alias Win32_PULARGE_INTEGER = Win32_ULARGE_INTEGER*;
+
+struct Win32_UNICODE_STRING
+{
+	Win32_USHORT length;
+	Win32_USHORT maximumLength;
+	Win32_PWSTR   buffer;
+}
+alias Win32_PUNICODE_STRING = Win32_UNICODE_STRING*;
+alias Win32_PCUNICODE_STRING= Win32_UNICODE_STRING*;
+
+struct Win32_SECURITY_ATTRIBUTES
+{
+	Win32_DWORD  nLength;
+	Win32_LPVOID lpSecurityDescriptor;
+	Win32_BOOL   bInheritHandle;
+}
+alias Win32_PSECURITY_ATTRIBUTES = Win32_SECURITY_ATTRIBUTES*;
+alias Win32_LPSECURITY_ATTRIBUTES = Win32_SECURITY_ATTRIBUTES*;
+
+struct Win32_PROCESS_INFORMATION
+{
+	Win32_HANDLE hProcess;
+	Win32_HANDLE hThread;
+	Win32_DWORD  dwProcessId;
+	Win32_DWORD  dwThreadId;
+}
+alias Win32_PPROCESS_INFORMATION = Win32_PROCESS_INFORMATION*;
+alias Win32_LPPROCESS_INFORMATION = Win32_PROCESS_INFORMATION*;
+
+struct Win32_STARTUPINFOW
+{
+	Win32_DWORD  cb;
+	Win32_LPWSTR lpReserved;
+	Win32_LPWSTR lpDesktop;
+	Win32_LPWSTR lpTitle;
+	Win32_DWORD  dwX;
+	Win32_DWORD  dwY;
+	Win32_DWORD  dwXSize;
+	Win32_DWORD  dwYSize;
+	Win32_DWORD  dwXCountChars;
+	Win32_DWORD  dwYCountChars;
+	Win32_DWORD  dwFillAttribute;
+	Win32_DWORD  dwFlags;
+	Win32_WORD   wShowWindow;
+	Win32_WORD   cbReserved2;
+	Win32_LPBYTE lpReserved2;
+	Win32_HANDLE hStdInput;
+	Win32_HANDLE hStdOutput;
+	Win32_HANDLE hStdError;
+}
+struct Win32_STARTUPINFOA
+{
+	Win32_DWORD  cb;
+	Win32_LPSTR  lpReserved;
+	Win32_LPSTR  lpDesktop;
+	Win32_LPSTR  lpTitle;
+	Win32_DWORD  dwX;
+	Win32_DWORD  dwY;
+	Win32_DWORD  dwXSize;
+	Win32_DWORD  dwYSize;
+	Win32_DWORD  dwXCountChars;
+	Win32_DWORD  dwYCountChars;
+	Win32_DWORD  dwFillAttribute;
+	Win32_DWORD  dwFlags;
+	Win32_WORD   wShowWindow;
+	Win32_WORD   cbReserved2;
+	Win32_LPBYTE lpReserved2;
+	Win32_HANDLE hStdInput;
+	Win32_HANDLE hStdOutput;
+	Win32_HANDLE hStdError;
+}
+alias Win32_LPSTARTUPINFOW = Win32_STARTUPINFOW*;
+alias Win32_LPSTARTUPINFOA = Win32_STARTUPINFOA*;
+alias Win32_LPSTARTUPINFO  = Win32_STARTUPINFOW*;
+
+struct Win32_OVERLAPPED
+{
+	Win32_ULONG_PTR internal;
+	Win32_ULONG_PTR internalHigh;
+	union
+	{
+		struct
+		{
+			Win32_DWORD offset;
+			Win32_DWORD offsetHigh;
+		}
+		Win32_PVOID pointer;
+	}
+	Win32_HANDLE hEvent;
+}
+alias Win32_LPOVERLAPPED = Win32_OVERLAPPED*;
+
+struct Win32_SYSTEM_INFO
+{
+	union
+	{
+		Win32_DWORD dwOemId;
+		struct
+		{
+			Win32_WORD wProcessorArchitecture;
+			Win32_WORD wReserved;
+		}
+	}
+	Win32_DWORD         dwPageSize;
+	Win32_LPVOID        lpMinimumApplicationAddress;
+	Win32_LPVOID        lpMaximumApplicationAddress;
+	Win32_DWORD_PTR     dwActiveProcessorMask;
+	Win32_DWORD         dwNumberOfProcessors;
+	Win32_DWORD         dwProcessorType;
+	Win32_DWORD         dwAllocationGranularity;
+	Win32_WORD          wProcessorLevel;
+	Win32_WORD          wProcessorRevision;
+}
+alias Win32_LPSYSTEM_INFO = Win32_SYSTEM_INFO*;
+
+struct Win32_MODULEINFO
+{
+	Win32_LPVOID lpBaseOfDll;
+	Win32_DWORD  sizeOfImage;
+	Win32_LPVOID entryPoint;
+}
+alias Win32_LPMODULEINFO = Win32_MODULEINFO*;
+
+struct Win32_MSG
+{
+	Win32_HWND   hwnd;
+	Win32_UINT   message;
+	Win32_WPARAM wParam;
+	Win32_LPARAM lParam;
+	Win32_DWORD  time;
+	Win32_POINT  pt;
+	Win32_DWORD  lPrivate;
+}
+alias Win32_LPMSG  = Win32_MSG*;
+alias Win32_PMSG   = Win32_MSG*;
+
+struct Win32_PAINTSTRUCT
+{
+	Win32_HDC  hdc;
+	Win32_BOOL fErase;
+	Win32_RECT rcPaint;
+	Win32_BOOL fRestore;
+	Win32_BOOL fIncUpdate;
+	Win32_BYTE[32] rgbReserved;
+}
+alias Win32_LPPAINTSTRUCT = Win32_PAINTSTRUCT*;
+
+struct Win32_WNDCLASSEXW
+{
+	Win32_UINT      cbSize;
+	Win32_UINT      style;
+	Win32_WNDPROC   lpfnWndProc;
+	CInt            cbClsExtra;
+	CInt            cbWndExtra;
+	Win32_HINSTANCE hInstance;
+	Win32_HICON     hIcon;
+	Win32_HCURSOR   hCursor;
+	Win32_HBRUSH    hbrBackground;
+	Win32_LPCWSTR   lpszMenuName;
+	Win32_LPCWSTR   lpszClassName;
+	Win32_HICON     hIconSm;
+}
+alias Win32_WNDCLASSEXA = Win32_WNDCLASSEXW;       // simplified: layout identical
+alias Win32_WNDCLASSEX  = Win32_WNDCLASSEXW;
+alias Win32_LPWNDCLASSEXW = Win32_WNDCLASSEXW*;
+
+alias Win32_WNDPROC = fn Win32_LRESULT(Win32_HWND, Win32_UINT, Win32_WPARAM, Win32_LPARAM);
+alias Win32_DLGPROC = fn Win32_INT_PTR(Win32_HWND, Win32_UINT, Win32_WPARAM, Win32_LPARAM);
+alias Win32_TIMERPROC = fn void(Win32_HWND, Win32_UINT, Win32_UINT_PTR, Win32_DWORD);
+alias Win32_HOOKPROC = fn Win32_LRESULT(CInt, Win32_WPARAM, Win32_LPARAM);
+
+struct Win32_WIN32_FIND_DATAW
+{
+	Win32_DWORD dwFileAttributes;
+	Win32_FILETIME ftCreationTime;
+	Win32_FILETIME ftLastAccessTime;
+	Win32_FILETIME ftLastWriteTime;
+	Win32_DWORD nFileSizeHigh;
+	Win32_DWORD nFileSizeLow;
+	Win32_DWORD dwReserved0;
+	Win32_DWORD dwReserved1;
+	Win32_WCHAR[MAX_PATH] cFileName;
+	Win32_WCHAR[14]       cAlternateFileName;
+}
+alias Win32_FIND_DATAW = Win32_WIN32_FIND_DATAW;
+alias Win32_LPFIND_DATAW = Win32_FIND_DATAW*;
+
+struct Win32_WIN32_FIND_DATAA
+{
+	Win32_DWORD dwFileAttributes;
+	Win32_FILETIME ftCreationTime;
+	Win32_FILETIME ftLastAccessTime;
+	Win32_FILETIME ftLastWriteTime;
+	Win32_DWORD nFileSizeHigh;
+	Win32_DWORD nFileSizeLow;
+	Win32_DWORD dwReserved0;
+	Win32_DWORD dwReserved1;
+	Win32_CHAR[MAX_PATH] cFileName;
+	Win32_CHAR[14]       cAlternateFileName;
+}
+alias Win32_FIND_DATAA = Win32_WIN32_FIND_DATAA;
+
+const Win32_DWORD MAX_PATH = 260;
+
+struct Win32_CONSOLE_SCREEN_BUFFER_INFO
+{
+	Win32_COORD dwSize;
+	Win32_COORD dwCursorPosition;
+	Win32_WORD  wAttributes;
+	Win32_SMALL_RECT srWindow;
+	Win32_COORD dwMaximumWindowSize;
+}
+alias Win32_PCONSOLE_SCREEN_BUFFER_INFO = Win32_CONSOLE_SCREEN_BUFFER_INFO*;
+struct Win32_COORD
+{
+	Win32_SHORT x;
+	Win32_SHORT y;
+}
+struct Win32_SMALL_RECT
+{
+	Win32_SHORT left;
+	Win32_SHORT top;
+	Win32_SHORT right;
+	Win32_SHORT bottom;
+}
+
+struct Win32_INPUT_RECORD
+{
+	Win32_WORD eventType;
+	union
+	{
+		Win32_KEY_EVENT_RECORD          keyEvent;
+		Win32_MOUSE_EVENT_RECORD        mouseEvent;
+		Win32_WINDOW_BUFFER_SIZE_RECORD windowBufferSizeEvent;
+		Win32_MENU_EVENT_RECORD         menuEvent;
+		Win32_FOCUS_EVENT_RECORD        focusEvent;
+	}
+}
+alias Win32_PINPUT_RECORD = Win32_INPUT_RECORD*;
+struct Win32_KEY_EVENT_RECORD
+{
+	Win32_BOOL bKeyDown;
+	Win32_WORD wRepeatCount;
+	Win32_WORD wVirtualKeyCode;
+	Win32_WORD wVirtualScanCode;
+	union
+	{
+		Win32_WCHAR unicodeChar;
+		Win32_CHAR  asciiChar;
+	}
+	Win32_DWORD dwControlKeyState;
+}
+struct Win32_MOUSE_EVENT_RECORD
+{
+	Win32_COORD dwMousePosition;
+	Win32_DWORD dwButtonState;
+	Win32_DWORD dwControlKeyState;
+	Win32_DWORD dwEventFlags;
+}
+struct Win32_WINDOW_BUFFER_SIZE_RECORD
+{
+	Win32_COORD dwSize;
+}
+struct Win32_MENU_EVENT_RECORD
+{
+	Win32_UINT dwCommandId;
+}
+struct Win32_FOCUS_EVENT_RECORD
+{
+	Win32_BOOL bSetFocus;
+}
+
+struct Win32_SOCKADDR
+{
+	Win32_USHORT sa_family;
+	char[14]    sa_data;
+}
+alias Win32_PSOCKADDR  = Win32_SOCKADDR*;
+alias Win32_LPSOCKADDR = Win32_SOCKADDR*;
+struct Win32_WSABUF
+{
+	Win32_ULONG len;
+	Win32_CHAR* buf;
+}
+alias Win32_PWSABUF   = Win32_WSABUF*;
+alias Win32_LPWSABUF  = Win32_PWSABUF;
+
+// =====================================================================
+// 3. Universal / shared constants
+// =====================================================================
+
+// -- Window styles --
+const Win32_DWORD WS_OVERLAPPED       = 0x00000000;
+const Win32_DWORD WS_POPUP            = 0x80000000;
+const Win32_DWORD WS_CHILD            = 0x40000000;
+const Win32_DWORD WS_MINIMIZE         = 0x20000000;
+const Win32_DWORD WS_VISIBLE          = 0x10000000;
+const Win32_DWORD WS_DISABLED         = 0x08000000;
+const Win32_DWORD WS_CLIPSIBLINGS     = 0x04000000;
+const Win32_DWORD WS_CLIPCHILDREN     = 0x02000000;
+const Win32_DWORD WS_MAXIMIZE         = 0x01000000;
+const Win32_DWORD WS_CAPTION          = 0x00C00000;
+const Win32_DWORD WS_BORDER           = 0x00800000;
+const Win32_DWORD WS_DLGFRAME         = 0x00400000;
+const Win32_DWORD WS_VSCROLL          = 0x00200000;
+const Win32_DWORD WS_HSCROLL          = 0x00100000;
+const Win32_DWORD WS_SYSMENU          = 0x00080000;
+const Win32_DWORD WS_THICKFRAME       = 0x00040000;
+const Win32_DWORD WS_GROUP            = 0x00020000;
+const Win32_DWORD WS_TABSTOP          = 0x00010000;
+const Win32_DWORD WS_MINIMIZEBOX      = 0x00020000;
+const Win32_DWORD WS_MAXIMIZEBOX      = 0x00010000;
+
+const Win32_DWORD WS_TILED            = WS_OVERLAPPED;
+const Win32_DWORD WS_ICONIC           = WS_MINIMIZE;
+const Win32_DWORD WS_SIZEBOX          = WS_THICKFRAME;
+const Win32_DWORD WS_CHILDWINDOW      = WS_CHILD;
+
+const Win32_DWORD WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+const Win32_DWORD WS_TILEDWINDOW      = WS_OVERLAPPEDWINDOW;
+const Win32_DWORD WS_POPUPWINDOW      = WS_POPUP | WS_BORDER | WS_SYSMENU;
+
+// -- Extended window styles --
+const Win32_DWORD WS_EX_DLGMODALFRAME      = 0x00000001;
+const Win32_DWORD WS_EX_NOPARENTNOTIFY     = 0x00000004;
+const Win32_DWORD WS_EX_TOPMOST            = 0x00000008;
+const Win32_DWORD WS_EX_ACCEPTFILES       = 0x00000010;
+const Win32_DWORD WS_EX_TRANSPARENT        = 0x00000020;
+const Win32_DWORD WS_EX_MDICHILD           = 0x00000040;
+const Win32_DWORD WS_EX_TOOLWINDOW         = 0x00000080;
+const Win32_DWORD WS_EX_WINDOWEDGE         = 0x00000100;
+const Win32_DWORD WS_EX_CLIENTEDGE         = 0x00000200;
+const Win32_DWORD WS_EX_CONTEXTHELP        = 0x00000400;
+const Win32_DWORD WS_EX_RIGHT              = 0x00001000;
+const Win32_DWORD WS_EX_LEFT               = 0x00000000;
+const Win32_DWORD WS_EX_RTLREADING         = 0x00002000;
+const Win32_DWORD WS_EX_LEFTSCROLLBAR      = 0x00004000;
+const Win32_DWORD WS_EX_RIGHTSCROLLBAR     = 0x00000000;
+const Win32_DWORD WS_EX_CONTROLPARENT      = 0x00010000;
+const Win32_DWORD WS_EX_STATICEDGE         = 0x00020000;
+const Win32_DWORD WS_EX_APPWINDOW          = 0x00040000;
+const Win32_DWORD WS_EX_LAYERED            = 0x00080000;
+const Win32_DWORD WS_EX_NOINHERITLAYOUT   = 0x00100000;
+const Win32_DWORD WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+const Win32_DWORD WS_EX_LAYOUT_RTL         = 0x00400000;
+const Win32_DWORD WS_EX_COMPOSITED        = 0x02000000;
+const Win32_DWORD WS_EX_NOACTIVATE         = 0x08000000;
+
+// -- ShowWindow --
+const CInt SW_HIDE            = 0;
+const CInt SW_SHOWNORMAL      = 1;
+const CInt SW_NORMAL          = 1;
+const CInt SW_SHOWMINIMIZED   = 2;
+const CInt SW_SHOWMAXIMIZED   = 3;
+const CInt SW_MAXIMIZE        = 3;
+const CInt SW_SHOWNOACTIVATE  = 4;
+const CInt SW_SHOW            = 5;
+const CInt SW_MINIMIZE        = 6;
+const CInt SW_SHOWMINNOACTIVE = 7;
+const CInt SW_SHOWNA          = 8;
+const CInt SW_RESTORE         = 9;
+const CInt SW_SHOWDEFAULT     = 10;
+const CInt SW_FORCEMINIMIZE   = 11;
+
+const CInt CW_USEDEFAULT = (CInt)0x80000000;
+
+// -- MessageBox styles --
+const Win32_UINT MB_OK                = 0x00000000;
+const Win32_UINT MB_OKCANCEL          = 0x00000001;
+const Win32_UINT MB_ABORTRETRYIGNORE  = 0x00000002;
+const Win32_UINT MB_YESNOCANCEL       = 0x00000003;
+const Win32_UINT MB_YESNO             = 0x00000004;
+const Win32_UINT MB_RETRYCANCEL       = 0x00000005;
+const Win32_UINT MB_CANCELTRYCONTINUE = 0x00000006;
+const Win32_UINT MB_ICONHAND          = 0x00000010;
+const Win32_UINT MB_ICONQUESTION      = 0x00000020;
+const Win32_UINT MB_ICONEXCLAMATION   = 0x00000030;
+const Win32_UINT MB_ICONASTERISK      = 0x00000040;
+const Win32_UINT MB_USERICON          = 0x00000080;
+const Win32_UINT MB_ICONWARNING       = MB_ICONEXCLAMATION;
+const Win32_UINT MB_ICONERROR         = MB_ICONHAND;
+const Win32_UINT MB_ICONINFORMATION   = MB_ICONASTERISK;
+const Win32_UINT MB_ICONSTOP          = MB_ICONHAND;
+const Win32_UINT MB_DEFBUTTON1        = 0x00000000;
+const Win32_UINT MB_DEFBUTTON2        = 0x00000100;
+const Win32_UINT MB_DEFBUTTON3        = 0x00000200;
+const Win32_UINT MB_DEFBUTTON4        = 0x00000300;
+const Win32_UINT MB_APPLMODAL         = 0x00000000;
+const Win32_UINT MB_SYSTEMMODAL       = 0x00001000;
+const Win32_UINT MB_TASKMODAL         = 0x00002000;
+const Win32_UINT MB_HELP              = 0x00004000;
+const Win32_UINT MB_NOFOCUS           = 0x00008000;
+const Win32_UINT MB_SETFOREGROUND    = 0x00010000;
+const Win32_UINT MB_DEFAULT_DESKTOP_ONLY = 0x00020000;
+const Win32_UINT MB_TOPMOST           = 0x00040000;
+const Win32_UINT MB_RIGHT             = 0x00080000;
+const Win32_UINT MB_RTLREADING        = 0x00100000;
+const Win32_UINT MB_SERVICE_NOTIFICATION = 0x00200000;
+
+// -- Standard dialog returns --
+const CInt IDOK       = 1;
+const CInt IDCANCEL   = 2;
+const CInt IDABORT    = 3;
+const CInt IDRETRY    = 4;
+const CInt IDIGNORE   = 5;
+const CInt IDYES      = 6;
+const CInt IDNO       = 7;
+const CInt IDCLOSE    = 8;
+const CInt IDHELP     = 9;
+const CInt IDTRYAGAIN = 10;
+const CInt IDCONTINUE = 11;
+
+// -- Window messages (common WM_* subset) --
+const Win32_UINT WM_NULL             = 0x0000;
+const Win32_UINT WM_CREATE           = 0x0001;
+const Win32_UINT WM_DESTROY          = 0x0002;
+const Win32_UINT WM_MOVE             = 0x0003;
+const Win32_UINT WM_SIZE             = 0x0005;
+const Win32_UINT WM_ACTIVATE         = 0x0006;
+const Win32_UINT WM_SETFOCUS         = 0x0007;
+const Win32_UINT WM_KILLFOCUS        = 0x0008;
+const Win32_UINT WM_ENABLE           = 0x000A;
+const Win32_UINT WM_SETREDRAW        = 0x000B;
+const Win32_UINT WM_SETTEXT          = 0x000C;
+const Win32_UINT WM_GETTEXT          = 0x000D;
+const Win32_UINT WM_GETTEXTLENGTH    = 0x000E;
+const Win32_UINT WM_PAINT            = 0x000F;
+const Win32_UINT WM_CLOSE            = 0x0010;
+const Win32_UINT WM_QUERYENDSESSION = 0x0011;
+const Win32_UINT WM_QUIT             = 0x0012;
+const Win32_UINT WM_ENDSESSION       = 0x0016;
+const Win32_UINT WM_SHOWWINDOW       = 0x0018;
+const Win32_UINT WM_ACTIVATEAPP      = 0x001C;
+const Win32_UINT WM_SETCURSOR        = 0x0020;
+const Win32_UINT WM_MOUSEACTIVATE    = 0x0021;
+const Win32_UINT WM_CHILDACTIVATE    = 0x0022;
+const Win32_UINT WM_QUEUESYNC        = 0x0023;
+const Win32_UINT WM_GETMINMAXINFO    = 0x0024;
+const Win32_UINT WM_PAINTICON        = 0x0026;
+const Win32_UINT WM_ERASEBKGND       = 0x0014;
+const Win32_UINT WM_ICONERASEBKGND   = 0x0027;
+const Win32_UINT WM_NEXTDLGCTL       = 0x0028;
+const Win32_UINT WM_SPOOLERSTATUS    = 0x002A;
+const Win32_UINT WM_DRAWITEM         = 0x002B;
+const Win32_UINT WM_MEASUREITEM      = 0x002C;
+const Win32_UINT WM_DELETEITEM       = 0x002D;
+const Win32_UINT WM_VKEYTOITEM       = 0x002E;
+const Win32_UINT WM_CHARTOITEM       = 0x002F;
+const Win32_UINT WM_SETFONT          = 0x0030;
+const Win32_UINT WM_GETFONT          = 0x0031;
+const Win32_UINT WM_SETHOTKEY        = 0x0032;
+const Win32_UINT WM_GETHOTKEY        = 0x0033;
+const Win32_UINT WM_QUERYDRAGICON    = 0x0037;
+const Win32_UINT WM_COMPAREITEM      = 0x0039;
+const Win32_UINT WM_COMPACTING       = 0x0041;
+const Win32_UINT WM_WINDOWPOSCHANGING= 0x0046;
+const Win32_UINT WM_WINDOWPOSCHANGED = 0x0047;
+const Win32_UINT WM_POWER            = 0x0048;
+const Win32_UINT WM_COPYDATA         = 0x004A;
+const Win32_UINT WM_CANCELMODE       = 0x001F;
+const Win32_UINT WM_NOTIFY           = 0x004E;
+const Win32_UINT WM_INPUTLANGCHANGEREQUEST = 0x0050;
+const Win32_UINT WM_INPUTLANGCHANGE  = 0x0051;
+const Win32_UINT WM_TCARD            = 0x0052;
+const Win32_UINT WM_HELP             = 0x0053;
+const Win32_UINT WM_USERCHANGED      = 0x0054;
+const Win32_UINT WM_NOTIFYFORMAT     = 0x0055;
+const Win32_UINT WM_CONTEXTMENU      = 0x007B;
+const Win32_UINT WM_STYLECHANGING    = 0x007C;
+const Win32_UINT WM_STYLECHANGED     = 0x007D;
+const Win32_UINT WM_DISPLAYCHANGE    = 0x007E;
+const Win32_UINT WM_GETICON          = 0x007F;
+const Win32_UINT WM_SETICON          = 0x0080;
+const Win32_UINT WM_NCCREATE         = 0x0081;
+const Win32_UINT WM_NCDESTROY        = 0x0082;
+const Win32_UINT WM_NCCALCSIZE       = 0x0083;
+const Win32_UINT WM_NCHITTEST        = 0x0084;
+const Win32_UINT WM_NCPAINT          = 0x0085;
+const Win32_UINT WM_NCACTIVATE       = 0x0086;
+const Win32_UINT WM_GETDLGCODE       = 0x0087;
+const Win32_UINT WM_SYNCPAINT        = 0x0088;
+const Win32_UINT WM_NCMOUSEMOVE      = 0x00A0;
+const Win32_UINT WM_NCLBUTTONDOWN    = 0x00A1;
+const Win32_UINT WM_NCLBUTTONUP      = 0x00A2;
+const Win32_UINT WM_NCLBUTTONDBLCLK  = 0x00A3;
+const Win32_UINT WM_NCRBUTTONDOWN    = 0x00A4;
+const Win32_UINT WM_NCRBUTTONUP      = 0x00A5;
+const Win32_UINT WM_NCRBUTTONDBLCLK  = 0x00A6;
+const Win32_UINT WM_NCMBUTTONDOWN    = 0x00A7;
+const Win32_UINT WM_NCMBUTTONUP      = 0x00A8;
+const Win32_UINT WM_NCMBUTTONDBLCLK  = 0x00A9;
+const Win32_UINT WM_NCXBUTTONDOWN    = 0x00AB;
+const Win32_UINT WM_NCXBUTTONUP      = 0x00AC;
+const Win32_UINT WM_NCXBUTTONDBLCLK  = 0x00AD;
+const Win32_UINT WM_INPUT            = 0x00FF;
+const Win32_UINT WM_KEYDOWN          = 0x0100;
+const Win32_UINT WM_KEYUP            = 0x0101;
+const Win32_UINT WM_CHAR             = 0x0102;
+const Win32_UINT WM_DEADCHAR         = 0x0103;
+const Win32_UINT WM_SYSKEYDOWN       = 0x0104;
+const Win32_UINT WM_SYSKEYUP         = 0x0105;
+const Win32_UINT WM_SYSCHAR          = 0x0106;
+const Win32_UINT WM_SYSDEADCHAR      = 0x0107;
+const Win32_UINT WM_COMMAND          = 0x0111;
+const Win32_UINT WM_SYSCOMMAND       = 0x0112;
+const Win32_UINT WM_TIMER            = 0x0113;
+const Win32_UINT WM_HSCROLL          = 0x0114;
+const Win32_UINT WM_VSCROLL          = 0x0115;
+const Win32_UINT WM_INITMENU         = 0x0116;
+const Win32_UINT WM_INITMENUPOPUP   = 0x0117;
+const Win32_UINT WM_MENUSELECT       = 0x011F;
+const Win32_UINT WM_MENUCHAR         = 0x0120;
+const Win32_UINT WM_ENTERIDLE        = 0x0121;
+const Win32_UINT WM_MENURBUTTONUP    = 0x0122;
+const Win32_UINT WM_MENUDRAG         = 0x0123;
+const Win32_UINT WM_MENUGETOBJECT    = 0x0124;
+const Win32_UINT WM_UNINITMENUPOPUP = 0x0125;
+const Win32_UINT WM_MENUCOMMAND      = 0x0126;
+const Win32_UINT WM_CHANGEUISTATE    = 0x0127;
+const Win32_UINT WM_UPDATEUISTATE    = 0x0128;
+const Win32_UINT WM_QUERYUISTATE     = 0x0129;
+const Win32_UINT WM_CTLCOLORMSGBOX   = 0x0132;
+const Win32_UINT WM_CTLCOLOREDIT     = 0x0133;
+const Win32_UINT WM_CTLCOLORLISTBOX  = 0x0134;
+const Win32_UINT WM_CTLCOLORBTN      = 0x0135;
+const Win32_UINT WM_CTLCOLORDLG      = 0x0136;
+const Win32_UINT WM_CTLCOLORSCROLLBAR= 0x0137;
+const Win32_UINT WM_CTLCOLORSTATIC   = 0x0138;
+const Win32_UINT WM_MOUSEMOVE        = 0x0200;
+const Win32_UINT WM_LBUTTONDOWN      = 0x0201;
+const Win32_UINT WM_LBUTTONUP        = 0x0202;
+const Win32_UINT WM_LBUTTONDBLCLK    = 0x0203;
+const Win32_UINT WM_RBUTTONDOWN      = 0x0204;
+const Win32_UINT WM_RBUTTONUP        = 0x0205;
+const Win32_UINT WM_RBUTTONDBLCLK    = 0x0206;
+const Win32_UINT WM_MBUTTONDOWN      = 0x0207;
+const Win32_UINT WM_MBUTTONUP        = 0x0208;
+const Win32_UINT WM_MBUTTONDBLCLK    = 0x0209;
+const Win32_UINT WM_MOUSEWHEEL       = 0x020A;
+const Win32_UINT WM_XBUTTONDOWN      = 0x020B;
+const Win32_UINT WM_XBUTTONUP        = 0x020C;
+const Win32_UINT WM_XBUTTONDBLCLK    = 0x020D;
+const Win32_UINT WM_MOUSEHOVER       = 0x02A1;
+const Win32_UINT WM_MOUSELEAVE       = 0x02A3;
+const Win32_UINT WM_PARENTNOTIFY     = 0x0210;
+
+const Win32_UINT WM_USER  = 0x0400;
+const Win32_UINT WM_APP   = 0x8000;
+
+// -- Virtual key codes --
+const Win32_WORD VK_LBUTTON       = 0x01;
+const Win32_WORD VK_RBUTTON       = 0x02;
+const Win32_WORD VK_CANCEL        = 0x03;
+const Win32_WORD VK_MBUTTON       = 0x04;
+const Win32_WORD VK_XBUTTON1      = 0x05;
+const Win32_WORD VK_XBUTTON2      = 0x06;
+const Win32_WORD VK_BACK          = 0x08;
+const Win32_WORD VK_TAB           = 0x09;
+const Win32_WORD VK_CLEAR         = 0x0C;
+const Win32_WORD VK_RETURN        = 0x0D;
+const Win32_WORD VK_SHIFT         = 0x10;
+const Win32_WORD VK_CONTROL       = 0x11;
+const Win32_WORD VK_MENU          = 0x12;
+const Win32_WORD VK_PAUSE         = 0x13;
+const Win32_WORD VK_CAPITAL       = 0x14;
+const Win32_WORD VK_ESCAPE        = 0x1B;
+const Win32_WORD VK_SPACE         = 0x20;
+const Win32_WORD VK_PRIOR         = 0x21;
+const Win32_WORD VK_NEXT          = 0x22;
+const Win32_WORD VK_END           = 0x23;
+const Win32_WORD VK_HOME          = 0x24;
+const Win32_WORD VK_LEFT          = 0x25;
+const Win32_WORD VK_UP            = 0x26;
+const Win32_WORD VK_RIGHT         = 0x27;
+const Win32_WORD VK_DOWN          = 0x28;
+const Win32_WORD VK_SELECT        = 0x29;
+const Win32_WORD VK_PRINT         = 0x2A;
+const Win32_WORD VK_EXECUTE       = 0x2B;
+const Win32_WORD VK_SNAPSHOT      = 0x2C;
+const Win32_WORD VK_INSERT        = 0x2D;
+const Win32_WORD VK_DELETE        = 0x2E;
+const Win32_WORD VK_HELP          = 0x2F;
+
+const Win32_WORD VK_0   = 0x30; const Win32_WORD VK_1 = 0x31; const Win32_WORD VK_2 = 0x32;
+const Win32_WORD VK_3   = 0x33; const Win32_WORD VK_4 = 0x34; const Win32_WORD VK_5 = 0x35;
+const Win32_WORD VK_6   = 0x36; const Win32_WORD VK_7 = 0x37; const Win32_WORD VK_8 = 0x38;
+const Win32_WORD VK_9   = 0x39;
+const Win32_WORD VK_A   = 0x41; const Win32_WORD VK_B = 0x42; const Win32_WORD VK_C = 0x43;
+const Win32_WORD VK_D   = 0x44; const Win32_WORD VK_E = 0x45; const Win32_WORD VK_F = 0x46;
+const Win32_WORD VK_G   = 0x47; const Win32_WORD VK_H = 0x48; const Win32_WORD VK_I = 0x49;
+const Win32_WORD VK_J   = 0x4A; const Win32_WORD VK_K = 0x4B; const Win32_WORD VK_L = 0x4C;
+const Win32_WORD VK_M   = 0x4D; const Win32_WORD VK_N = 0x4E; const Win32_WORD VK_O = 0x4F;
+const Win32_WORD VK_P   = 0x50; const Win32_WORD VK_Q = 0x51; const Win32_WORD VK_R = 0x52;
+const Win32_WORD VK_S   = 0x53; const Win32_WORD VK_T = 0x54; const Win32_WORD VK_U = 0x55;
+const Win32_WORD VK_V   = 0x56; const Win32_WORD VK_W = 0x57; const Win32_WORD VK_X = 0x58;
+const Win32_WORD VK_Y   = 0x59; const Win32_WORD VK_Z = 0x5A;
+
+const Win32_WORD VK_LWIN          = 0x5B; const Win32_WORD VK_RWIN       = 0x5C;
+const Win32_WORD VK_APPS          = 0x5D;
+const Win32_WORD VK_SLEEP         = 0x5F;
+const Win32_WORD VK_NUMPAD0       = 0x60; const Win32_WORD VK_NUMPAD1    = 0x61;
+const Win32_WORD VK_NUMPAD2       = 0x62; const Win32_WORD VK_NUMPAD3    = 0x63;
+const Win32_WORD VK_NUMPAD4       = 0x64; const Win32_WORD VK_NUMPAD5    = 0x65;
+const Win32_WORD VK_NUMPAD6       = 0x66; const Win32_WORD VK_NUMPAD7    = 0x67;
+const Win32_WORD VK_NUMPAD8       = 0x68; const Win32_WORD VK_NUMPAD9    = 0x69;
+const Win32_WORD VK_MULTIPLY      = 0x6A; const Win32_WORD VK_ADD        = 0x6B;
+const Win32_WORD VK_SEPARATOR     = 0x6C; const Win32_WORD VK_SUBTRACT   = 0x6D;
+const Win32_WORD VK_DECIMAL       = 0x6E; const Win32_WORD VK_DIVIDE     = 0x6F;
+
+const Win32_WORD VK_F1  = 0x70; const Win32_WORD VK_F2  = 0x71; const Win32_WORD VK_F3  = 0x72;
+const Win32_WORD VK_F4  = 0x73; const Win32_WORD VK_F5  = 0x74; const Win32_WORD VK_F6  = 0x75;
+const Win32_WORD VK_F7  = 0x76; const Win32_WORD VK_F8  = 0x77; const Win32_WORD VK_F9  = 0x78;
+const Win32_WORD VK_F10 = 0x79; const Win32_WORD VK_F11 = 0x7A; const Win32_WORD VK_F12 = 0x7B;
+const Win32_WORD VK_F13 = 0x7C; const Win32_WORD VK_F14 = 0x7D; const Win32_WORD VK_F15 = 0x7E;
+const Win32_WORD VK_F16 = 0x7F; const Win32_WORD VK_F17 = 0x80; const Win32_WORD VK_F18 = 0x81;
+const Win32_WORD VK_F19 = 0x82; const Win32_WORD VK_F20 = 0x83; const Win32_WORD VK_F21 = 0x84;
+const Win32_WORD VK_F22 = 0x85; const Win32_WORD VK_F23 = 0x86; const Win32_WORD VK_F24 = 0x87;
+
+const Win32_WORD VK_NUMLOCK       = 0x90;
+const Win32_WORD VK_SCROLL        = 0x91;
+
+const Win32_WORD VK_LSHIFT        = 0xA0;
+const Win32_WORD VK_RSHIFT        = 0xA1;
+const Win32_WORD VK_LCONTROL      = 0xA2;
+const Win32_WORD VK_RCONTROL      = 0xA3;
+const Win32_WORD VK_LMENU         = 0xA4;
+const Win32_WORD VK_RMENU         = 0xA5;
+
+const Win32_WORD VK_OEM_1         = 0xBA;
+const Win32_WORD VK_OEM_PLUS      = 0xBB;
+const Win32_WORD VK_OEM_COMMA     = 0xBC;
+const Win32_WORD VK_OEM_MINUS     = 0xBD;
+const Win32_WORD VK_OEM_PERIOD    = 0xBE;
+const Win32_WORD VK_OEM_2         = 0xBF;
+const Win32_WORD VK_OEM_3         = 0xC0;
+const Win32_WORD VK_OEM_4         = 0xDB;
+const Win32_WORD VK_OEM_5         = 0xDC;
+const Win32_WORD VK_OEM_6         = 0xDD;
+const Win32_WORD VK_OEM_7         = 0xDE;
+const Win32_WORD VK_OEM_8         = 0xDF;
+const Win32_WORD VK_OEM_102       = 0xE2;
+
+// -- Standard access rights --
+const Win32_DWORD DELETE                 = 0x00010000;
+const Win32_DWORD READ_CONTROL           = 0x00020000;
+const Win32_DWORD WRITE_DAC              = 0x00040000;
+const Win32_DWORD WRITE_OWNER            = 0x00080000;
+const Win32_DWORD SYNCHRONIZE            = 0x00100000;
+const Win32_DWORD STANDARD_RIGHTS_REQUIRED = 0x000F0000;
+const Win32_DWORD STANDARD_RIGHTS_READ    = READ_CONTROL;
+const Win32_DWORD STANDARD_RIGHTS_WRITE   = READ_CONTROL;
+const Win32_DWORD STANDARD_RIGHTS_EXECUTE = READ_CONTROL;
+const Win32_DWORD STANDARD_RIGHTS_ALL     = 0x001F0000;
+const Win32_DWORD SPECIFIC_RIGHTS_ALL    = 0x0000FFFF;
+
+// -- Registry --
+const Win32_HKEY HKEY_CLASSES_ROOT     = (Win32_HKEY)(uptr)0x80000000;
+const Win32_HKEY HKEY_CURRENT_USER     = (Win32_HKEY)(uptr)0x80000001;
+const Win32_HKEY HKEY_LOCAL_MACHINE    = (Win32_HKEY)(uptr)0x80000002;
+const Win32_HKEY HKEY_USERS            = (Win32_HKEY)(uptr)0x80000003;
+const Win32_HKEY HKEY_PERFORMANCE_DATA = (Win32_HKEY)(uptr)0x80000004;
+const Win32_HKEY HKEY_CURRENT_CONFIG   = (Win32_HKEY)(uptr)0x80000005;
+const Win32_HKEY HKEY_DYN_DATA         = (Win32_HKEY)(uptr)0x80000006;
+
+const Win32_DWORD KEY_QUERY_VALUE         = 0x0001;
+const Win32_DWORD KEY_SET_VALUE           = 0x0002;
+const Win32_DWORD KEY_CREATE_SUB_KEY      = 0x0004;
+const Win32_DWORD KEY_ENUMERATE_SUB_KEYS  = 0x0008;
+const Win32_DWORD KEY_NOTIFY              = 0x0010;
+const Win32_DWORD KEY_CREATE_LINK         = 0x0020;
+const Win32_DWORD KEY_WOW64_64KEY         = 0x0100;
+const Win32_DWORD KEY_WOW64_32KEY         = 0x0200;
+const Win32_DWORD KEY_READ                = (STANDARD_RIGHTS_READ | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | KEY_NOTIFY) & ~SYNCHRONIZE;
+const Win32_DWORD KEY_WRITE               = (STANDARD_RIGHTS_WRITE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY) & ~SYNCHRONIZE;
+const Win32_DWORD KEY_EXECUTE             = KEY_READ;
+const Win32_DWORD KEY_ALL_ACCESS         = (STANDARD_RIGHTS_ALL | KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY | KEY_ENUMERATE_SUB_KEYS | KEY_NOTIFY | KEY_CREATE_LINK) & ~SYNCHRONIZE;
+
+const Win32_DWORD REG_OPTION_RESERVED        = 0x00000000;
+const Win32_DWORD REG_OPTION_NON_VOLATILE    = 0x00000000;
+const Win32_DWORD REG_OPTION_VOLATILE       = 0x00000001;
+const Win32_DWORD REG_OPTION_CREATE_LINK     = 0x00000002;
+const Win32_DWORD REG_OPTION_BACKUP_RESTORE  = 0x00000004;
+const Win32_DWORD REG_OPTION_OPEN_LINK       = 0x00000008;
+
+const Win32_DWORD REG_LEGAL_CHANGE_FILTER   = (REG_OPTION_RESERVED | REG_OPTION_NON_VOLATILE | REG_OPTION_VOLATILE | REG_OPTION_CREATE_LINK | REG_OPTION_BACKUP_RESTORE | REG_OPTION_OPEN_LINK);
+
+const Win32_DWORD REG_CREATED_NEW_KEY       = 0x00000001;
+const Win32_DWORD REG_OPENED_EXISTING_KEY   = 0x00000020;
+
+const Win32_DWORD REG_NONE                  = 0;
+const Win32_DWORD REG_SZ                    = 1;
+const Win32_DWORD REG_EXPAND_SZ             = 2;
+const Win32_DWORD REG_BINARY                = 3;
+const Win32_DWORD REG_DWORD                 = 4;
+const Win32_DWORD REG_DWORD_BIG_ENDIAN      = 5;
+const Win32_DWORD REG_LINK                  = 6;
+const Win32_DWORD REG_MULTI_SZ              = 7;
+const Win32_DWORD REG_RESOURCE_LIST         = 8;
+const Win32_DWORD REG_FULL_RESOURCE_DESCRIPTOR = 9;
+const Win32_DWORD REG_RESOURCE_REQUIREMENTS_LIST = 10;
+const Win32_DWORD REG_QWORD                 = 11;
+
+// -- Standard file I/O constants --
+const Win32_DWORD GENERIC_READ     = 0x80000000;
+const Win32_DWORD GENERIC_WRITE    = 0x40000000;
+const Win32_DWORD GENERIC_EXECUTE  = 0x20000000;
+const Win32_DWORD GENERIC_ALL      = 0x10000000;
+
+const Win32_DWORD FILE_SHARE_READ    = 0x00000001;
+const Win32_DWORD FILE_SHARE_WRITE   = 0x00000002;
+const Win32_DWORD FILE_SHARE_DELETE  = 0x00000004;
+
+const Win32_DWORD CREATE_NEW          = 1;
+const Win32_DWORD CREATE_ALWAYS       = 2;
+const Win32_DWORD OPEN_EXISTING       = 3;
+const Win32_DWORD OPEN_ALWAYS         = 4;
+const Win32_DWORD TRUNCATE_EXISTING   = 5;
+
+const Win32_DWORD FILE_ATTRIBUTE_READONLY   = 0x00000001;
+const Win32_DWORD FILE_ATTRIBUTE_HIDDEN     = 0x00000002;
+const Win32_DWORD FILE_ATTRIBUTE_SYSTEM     = 0x00000004;
+const Win32_DWORD FILE_ATTRIBUTE_DIRECTORY  = 0x00000010;
+const Win32_DWORD FILE_ATTRIBUTE_ARCHIVE    = 0x00000020;
+const Win32_DWORD FILE_ATTRIBUTE_DEVICE     = 0x00000040;
+const Win32_DWORD FILE_ATTRIBUTE_NORMAL     = 0x00000080;
+const Win32_DWORD FILE_ATTRIBUTE_TEMPORARY  = 0x00000100;
+const Win32_DWORD FILE_ATTRIBUTE_SPARSE_FILE= 0x00000200;
+const Win32_DWORD FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400;
+const Win32_DWORD FILE_ATTRIBUTE_COMPRESSED = 0x00000800;
+const Win32_DWORD FILE_ATTRIBUTE_OFFLINE    = 0x00001000;
+const Win32_DWORD FILE_ATTRIBUTE_NOT_CONTENT_INDEXED = 0x00002000;
+const Win32_DWORD FILE_ATTRIBUTE_ENCRYPTED  = 0x00004000;
+const Win32_DWORD FILE_ATTRIBUTE_INTEGRITY_STREAM = 0x00008000;
+const Win32_DWORD FILE_ATTRIBUTE_VIRTUAL    = 0x00010000;
+const Win32_DWORD FILE_ATTRIBUTE_NO_SCRUB_DATA = 0x00020000;
+const Win32_DWORD FILE_ATTRIBUTE_RECALL_ON_OPEN = 0x00040000;
+const Win32_DWORD FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x00400000;
+const Win32_DWORD FILE_FLAG_WRITE_THROUGH   = 0x80000000;
+const Win32_DWORD FILE_FLAG_OVERLAPPED      = 0x40000000;
+const Win32_DWORD FILE_FLAG_NO_BUFFERING    = 0x20000000;
+const Win32_DWORD FILE_FLAG_RANDOM_ACCESS   = 0x10000000;
+const Win32_DWORD FILE_FLAG_SEQUENTIAL_SCAN = 0x08000000;
+const Win32_DWORD FILE_FLAG_DELETE_ON_CLOSE = 0x04000000;
+const Win32_DWORD FILE_FLAG_BACKUP_SEMANTICS= 0x02000000;
+const Win32_DWORD FILE_FLAG_POSIX_SEMANTICS = 0x01000000;
+const Win32_DWORD FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+const Win32_DWORD FILE_FLAG_OPEN_NO_RECALL  = 0x00100000;
+const Win32_DWORD FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
+
+const Win32_DWORD INVALID_FILE_SIZE     = 0xFFFFFFFF;
+const Win32_DWORD FILE_BEGIN            = 0;
+const Win32_DWORD FILE_CURRENT          = 1;
+const Win32_DWORD FILE_END              = 2;
+
+const Win32_DWORD INFINITE              = 0xFFFFFFFF;
+const Win32_DWORD WAIT_TIMEOUT          = 258;
+const Win32_DWORD WAIT_OBJECT_0         = 0;
+const Win32_DWORD WAIT_ABANDONED        = 0x00000080;
+const Win32_DWORD WAIT_IO_COMPLETION    = 0x000000C0;
+const Win32_DWORD WAIT_FAILED           = 0xFFFFFFFF;
+const Win32_DWORD STILL_ACTIVE          = 259;
+
+const Win32_DWORD HEAP_NO_SERIALIZE            = 0x00000001;
+const Win32_DWORD HEAP_GROWABLE                = 0x00000002;
+const Win32_DWORD HEAP_GENERATE_EXCEPTIONS     = 0x00000004;
+const Win32_DWORD HEAP_ZERO_MEMORY             = 0x00000008;
+const Win32_DWORD HEAP_REALLOC_IN_PLACE_ONLY   = 0x00000010;
+const Win32_DWORD HEAP_TAIL_CHECKING_ENABLED   = 0x00000020;
+const Win32_DWORD HEAP_FREE_CHECKING_ENABLED   = 0x00000040;
+const Win32_DWORD HEAP_DISABLE_COALESCE_ON_FREE= 0x00000080;
+
+const Win32_DWORD MEM_COMMIT              = 0x00001000;
+const Win32_DWORD MEM_RESERVE             = 0x00002000;
+const Win32_DWORD MEM_RESET               = 0x00080000;
+const Win32_DWORD MEM_RESET_UNDO          = 0x10000000;
+const Win32_DWORD MEM_LARGE_PAGES         = 0x20000000;
+const Win32_DWORD MEM_PHYSICAL            = 0x00400000;
+const Win32_DWORD MEM_TOP_DOWN            = 0x00100000;
+const Win32_DWORD MEM_WRITE_WATCH         = 0x00200000;
+const Win32_DWORD MEM_RELEASE             = 0x00008000;
+const Win32_DWORD MEM_FREE                = 0x00004000;
+
+const Win32_DWORD PAGE_NOACCESS            = 0x01;
+const Win32_DWORD PAGE_READONLY            = 0x02;
+const Win32_DWORD PAGE_READWRITE           = 0x04;
+const Win32_DWORD PAGE_WRITECOPY           = 0x08;
+const Win32_DWORD PAGE_EXECUTE             = 0x10;
+const Win32_DWORD PAGE_EXECUTE_READ        = 0x20;
+const Win32_DWORD PAGE_EXECUTE_READWRITE   = 0x40;
+const Win32_DWORD PAGE_EXECUTE_WRITECOPY   = 0x80;
+const Win32_DWORD PAGE_GUARD               = 0x100;
+const Win32_DWORD PAGE_NOCACHE             = 0x200;
+const Win32_DWORD PAGE_WRITECOMBINE        = 0x400;
+
+const Win32_DWORD STARTF_USESHOWWINDOW = 0x00000001;
+const Win32_DWORD STARTF_USESIZE       = 0x00000002;
+const Win32_DWORD STARTF_USEPOSITION   = 0x00000004;
+const Win32_DWORD STARTF_USECOUNTCHARS = 0x00000008;
+const Win32_DWORD STARTF_USEFILLATTRIBUTE = 0x00000010;
+const Win32_DWORD STARTF_FULLSCREEN    = 0x00000020;
+const Win32_DWORD STARTF_FORCEONOFF    = 0x00000040;
+const Win32_DWORD STARTF_PREVENTPINNING = 0x00008000;
+const Win32_DWORD STARTF_TITLEISLINKNAME = 0x00000800;
+
+const Win32_DWORD DEBUG_PROCESS                       = 0x00000001;
+const Win32_DWORD DEBUG_ONLY_THIS_PROCESS             = 0x00000002;
+const Win32_DWORD CREATE_NEW_CONSOLE                  = 0x00000010;
+const Win32_DWORD CREATE_NEW_PROCESS_GROUP            = 0x00000200;
+const Win32_DWORD CREATE_DEFAULT_ERROR_MODE           = 0x04000000;
+const Win32_DWORD CREATE_BREAKAWAY_FROM_JOB           = 0x01000000;
+const Win32_DWORD CREATE_PRESERVE_CODE_AUTHZ_LEVEL    = 0x02000000;
+const Win32_DWORD CREATE_SUSPENDED                    = 0x00000004;
+const Win32_DWORD CREATE_UNICODE_ENVIRONMENT          = 0x00000400;
+const Win32_DWORD CREATE_SEPARATE_WOW_VDM             = 0x00000800;
+const Win32_DWORD CREATE_SHARED_WOW_VDM               = 0x00001000;
+const Win32_DWORD CREATE_FORCEDOS                     = 0x00002000;
+const Win32_DWORD CREATE_IGNORE_SYSTEM_DEFAULT        = 0x80000000;
+const Win32_DWORD CREATE_NO_WINDOW                    = 0x08000000;
+
+const Win32_HANDLE STD_INPUT_HANDLE  = (Win32_HANDLE)(uptr)-10;
+const Win32_HANDLE STD_OUTPUT_HANDLE = (Win32_HANDLE)(uptr)-11;
+const Win32_HANDLE STD_ERROR_HANDLE  = (Win32_HANDLE)(uptr)-12;
+
+// -- FormatMessage flags --
+const Win32_DWORD FORMAT_MESSAGE_ALLOCATE_BUFFER = 0x00000100;
+const Win32_DWORD FORMAT_MESSAGE_IGNORE_INSERTS  = 0x00000200;
+const Win32_DWORD FORMAT_MESSAGE_FROM_STRING     = 0x00000400;
+const Win32_DWORD FORMAT_MESSAGE_FROM_HMODULE    = 0x00000800;
+const Win32_DWORD FORMAT_MESSAGE_FROM_SYSTEM     = 0x00001000;
+const Win32_DWORD FORMAT_MESSAGE_ARGUMENT_ARRAY  = 0x00002000;
+const Win32_DWORD FORMAT_MESSAGE_MAX_WIDTH_MASK  = 0x000000FF;
+
+// -- GMEM / LMEM (legacy) --
+const Win32_DWORD GMEM_FIXED          = 0x0000;
+const Win32_DWORD GMEM_MOVEABLE       = 0x0002;
+const Win32_DWORD GMEM_NOCOMPACT      = 0x0010;
+const Win32_DWORD GMEM_NODISCARD      = 0x0020;
+const Win32_DWORD GMEM_ZEROINIT       = 0x0040;
+const Win32_DWORD GMEM_MODIFY         = 0x0080;
+const Win32_DWORD GMEM_DISCARDABLE    = 0x0100;
+const Win32_DWORD GMEM_NOT_BANKED     = 0x1000;
+const Win32_DWORD GMEM_SHARE          = 0x2000;
+const Win32_DWORD GMEM_DDESHARE       = 0x4000;
+const Win32_DWORD GMEM_INVALID_HANDLE = 0xFFFF;
+
+// -- GetSystemMetrics indices (common subset) --
+const CInt SM_CXSCREEN        = 0;
+const CInt SM_CYSCREEN        = 1;
+const CInt SM_CXVSCROLL       = 2;
+const CInt SM_CYHSCROLL       = 3;
+const CInt SM_CYCAPTION       = 4;
+const CInt SM_CXBORDER        = 5;
+const CInt SM_CYBORDER        = 6;
+const CInt SM_CXDLGFRAME      = 7;
+const CInt SM_CYDLGFRAME      = 8;
+const CInt SM_CYVTHUMB        = 9;
+const CInt SM_CXHTHUMB        = 10;
+const CInt SM_CXICON          = 11;
+const CInt SM_CYICON          = 12;
+const CInt SM_CXCURSOR        = 13;
+const CInt SM_CYCURSOR        = 14;
+const CInt SM_CYMENU          = 15;
+const CInt SM_CXFULLSCREEN    = 16;
+const CInt SM_CYFULLSCREEN    = 17;
+const CInt SM_CYKANJIWINDOW   = 18;
+const CInt SM_MOUSEPRESENT    = 19;
+const CInt SM_CYVSCROLL       = 20;
+const CInt SM_CXHSCROLL       = 21;
+const CInt SM_CXMIN           = 34;
+const CInt SM_CYMIN           = 35;
+const CInt SM_CXSIZE          = 30;
+const CInt SM_CYSIZE          = 31;
+const CInt SM_CXFRAME         = 32;
+const CInt SM_CYFRAME         = 33;
+const CInt SM_CXMINTRACK      = 34;
+const CInt SM_CYMINTRACK      = 35;
+const CInt SM_CXDOUBLECLK     = 36;
+const CInt SM_CYDOUBLECLK     = 37;
+const CInt SM_CXICONSPACING   = 38;
+const CInt SM_CYICONSPACING   = 39;
+const CInt SM_CXSMICON        = 49;
+const CInt SM_CYSMICON        = 50;
+
+// -- GetClassLong / SetClassLong indices --
+const CInt GCL_MENUNAME       = -8;
+const CInt GCL_HBRBACKGROUND  = -10;
+const CInt GCL_HCURSOR        = -12;
+const CInt GCL_HICON          = -14;
+const CInt GCL_HMODULE        = -16;
+const CInt GCL_CBWNDEXTRA     = -18;
+const CInt GCL_CBCLSEXTRA     = -20;
+const CInt GCL_WNDPROC        = -24;
+const CInt GCL_STYLE          = -26;
+const CInt GCW_ATOM           = -32;
+
+const CInt GWL_WNDPROC        = -4;
+const CInt GWL_HINSTANCE      = -6;
+const CInt GWL_HWNDPARENT     = -8;
+const CInt GWL_ID             = -12;
+const CInt GWL_STYLE          = -16;
+const CInt GWL_EXSTYLE        = -20;
+const CInt GWL_USERDATA       = -21;
+const CInt GWLP_WNDPROC       = -4;
+const CInt GWLP_HINSTANCE     = -6;
+const CInt GWLP_HWNDPARENT    = -8;
+const CInt GWLP_USERDATA      = -21;
+const CInt GWLP_ID            = -12;
+
+// -- WAIT/Synchronization object flags --
+const Win32_DWORD CREATE_EVENT_INITIAL_SET     = 0x00000002;
+const Win32_DWORD CREATE_EVENT_MANUAL_RESET   = 0x00000001;
+
+const Win32_DWORD ERROR_SUCCESS               = 0;
+const Win32_DWORD NO_ERROR                    = 0;
+const Win32_DWORD ERROR_INVALID_FUNCTION      = 1;
+const Win32_DWORD ERROR_FILE_NOT_FOUND        = 2;
+const Win32_DWORD ERROR_PATH_NOT_FOUND        = 3;
+const Win32_DWORD ERROR_TOO_MANY_OPEN_FILES  = 4;
+const Win32_DWORD ERROR_ACCESS_DENIED         = 5;
+const Win32_DWORD ERROR_INVALID_HANDLE        = 6;
+const Win32_DWORD ERROR_NOT_ENOUGH_MEMORY     = 8;
+const Win32_DWORD ERROR_INVALID_DATA          = 13;
+const Win32_DWORD ERROR_OUTOFMEMORY           = 14;
+const Win32_DWORD ERROR_INVALID_DRIVE         = 15;
+const Win32_DWORD ERROR_NO_MORE_FILES         = 18;
+const Win32_DWORD ERROR_WRITE_PROTECT         = 19;
+const Win32_DWORD ERROR_SHARING_VIOLATION     = 32;
+const Win32_DWORD ERROR_LOCK_VIOLATION        = 33;
+const Win32_DWORD ERROR_HANDLE_EOF            = 38;
+const Win32_DWORD ERROR_HANDLE_DISK_FULL      = 39;
+const Win32_DWORD ERROR_NOT_SUPPORTED         = 50;
+const Win32_DWORD ERROR_FILE_EXISTS           = 80;
+const Win32_DWORD ERROR_INVALID_PARAMETER     = 87;
+const Win32_DWORD ERROR_NO_PROC_SLOTS         = 89;
+const Win32_DWORD ERROR_BROKEN_PIPE           = 109;
+const Win32_DWORD ERROR_OPEN_FAILED           = 110;
+const Win32_DWORD ERROR_BUFFER_OVERFLOW       = 111;
+const Win32_DWORD ERROR_DISK_FULL             = 112;
+const Win32_DWORD ERROR_NO_MORE_SEARCH_HANDLES= 113;
+const Win32_DWORD ERROR_INVALID_TARGET_HANDLE = 114;
+const Win32_DWORD ERROR_INSUFFICIENT_BUFFER   = 122;
+const Win32_DWORD ERROR_INVALID_NAME          = 123;
+const Win32_DWORD ERROR_MOD_NOT_FOUND         = 126;
+const Win32_DWORD ERROR_PROC_NOT_FOUND        = 127;
+const Win32_DWORD ERROR_BAD_EXE_FORMAT        = 193;
+const Win32_DWORD ERROR_ENVVAR_NOT_FOUND      = 203;
+const Win32_DWORD ERROR_FILENAME_EXCED_RANGE  = 206;
+const Win32_DWORD ERROR_MORE_DATA             = 234;
+const Win32_DWORD ERROR_NO_MORE_ITEMS         = 259;
+const Win32_DWORD ERROR_DIRECTORY             = 267;
+const Win32_DWORD ERROR_PIPE_BUSY             = 231;
+const Win32_DWORD ERROR_PIPE_CONNECTED        = 233;
+const Win32_DWORD ERROR_PIPE_NOT_CONNECTED    = 233;
+const Win32_DWORD ERROR_NO_DATA               = 232;
+const Win32_DWORD ERROR_OPERATION_ABORTED     = 995;
+const Win32_DWORD ERROR_IO_INCOMPLETE         = 996;
+const Win32_DWORD ERROR_IO_PENDING            = 997;
+const Win32_DWORD ERROR_TIMEOUT               = 1460;
+
+// -- Stock logical objects (wingdi.h) --
+const Win32_LONG NULL_BRUSH        = 5;
+const Win32_LONG BLACK_BRUSH       = 7;
+const Win32_LONG DKGRAY_BRUSH      = 3;
+const Win32_LONG GRAY_BRUSH        = 2;
+const Win32_LONG HOLLOW_BRUSH      = 5;
+const Win32_LONG LTGRAY_BRUSH      = 1;
+const Win32_LONG WHITE_BRUSH       = 0;
+const Win32_LONG BLACK_PEN         = 7;
+const Win32_LONG DC_PEN            = 18;
+const Win32_LONG WHITE_PEN         = 6;
+const Win32_LONG NULL_PEN          = 8;
+const Win32_LONG OEM_FIXED_FONT    = 10;
+const Win32_LONG ANSI_FIXED_FONT   = 11;
+const Win32_LONG ANSI_VAR_FONT     = 12;
+const Win32_LONG SYSTEM_FONT       = 13;
+const Win32_LONG DEVICE_DEFAULT_FONT = 14;
+const Win32_LONG DEFAULT_PALETTE   = 15;
+const Win32_LONG SYSTEM_FIXED_FONT = 16;
+
+// -- Background modes --
+const CInt TRANSPARENT = 1;
+const CInt OPAQUE      = 2;
+const CInt BKMODE_LAST = 2;
+
+// -- Pen styles --
+const CInt PS_SOLID        = 0;
+const CInt PS_DASH         = 1;
+const CInt PS_DOT          = 2;
+const CInt PS_DASHDOT      = 3;
+const CInt PS_DASHDOTDOT   = 4;
+const CInt PS_NULL         = 5;
+const CInt PS_INSIDEFRAME  = 6;
+
+// -- Ternary raster op codes (selected) --
+const Win32_DWORD SRCCOPY        = 0x00CC0020;
+const Win32_DWORD SRCPAINT       = 0x00EE0086;
+const Win32_DWORD SRCAND         = 0x008800C6;
+const Win32_DWORD SRCINVERT      = 0x00660046;
+const Win32_DWORD SRCERASE       = 0x00440328;
+const Win32_DWORD NOTSRCCOPY     = 0x00330008;
+const Win32_DWORD NOTSRCERASE    = 0x001100A6;
+const Win32_DWORD MERGECOPY      = 0x00C000CA;
+const Win32_DWORD MERGEPAINT     = 0x00BB0226;
+const Win32_DWORD PATCOPY        = 0x00F00021;
+const Win32_DWORD PATPAINT       = 0x00FB0A09;
+const Win32_DWORD PATINVERT      = 0x005A0049;
+const Win32_DWORD DSTINVERT      = 0x00550009;
+const Win32_DWORD BLACKNESS      = 0x00000042;
+const Win32_DWORD WHITENESS      = 0x00FF0062;
+
+// -- Boolean for DC types --
+const Win32_UINT DCX_WINDOW  = 0x00000001;
+const Win32_UINT DCX_INTERSECTRGN = 0x00000080;
+const Win32_UINT DCX_LOCKWINDOWUPDATE = 0x00000400;
+const Win32_UINT DCX_EXCLUDERGN = 0x00000040;
+const Win32_UINT DCX_EXCLUDEUPDATE = 0x00000100;
+const Win32_UINT DCX_PARENTCLIP  = 0x00000020;
+const Win32_UINT DCX_CLIPCHILDREN = 0x00000008;
+const Win32_UINT DCX_CLIPSIBLINGS = 0x00000010;
+const Win32_UINT DCX_NOCHILDREN = 0x00000020;
+const Win32_UINT DCX_NORESETATTRS = 0x00000004;
+const Win32_UINT DCX_NORECOMPUTE = 0x00100000;
+const Win32_UINT DCX_VALIDATE    = 0x00200000;
+
+// -- SPI_* (SystemParametersInfo) --
+const Win32_UINT SPI_GETBEEP               = 0x0001;
+const Win32_UINT SPI_SETBEEP               = 0x0002;
+const Win32_UINT SPI_GETMOUSE              = 0x0003;
+const Win32_UINT SPI_SETMOUSE              = 0x0004;
+const Win32_UINT SPI_GETBORDER             = 0x0005;
+const Win32_UINT SPI_SETBORDER             = 0x0006;
+const Win32_UINT SPI_GETKEYBOARDSPEED      = 0x000A;
+const Win32_UINT SPI_SETKEYBOARDSPEED      = 0x000B;
+const Win32_UINT SPI_LANGDRIVER            = 0x000C;
+const Win32_UINT SPI_SCREENSAVERRUNNING    = 0x0072;
+const Win32_UINT SPI_SETDESKWALLPAPER      = 0x0014;
+const Win32_UINT SPI_SETDESKPATTERN        = 0x0015;
+const Win32_UINT SPI_SETPOWERPOLICY        = 0x0016;
+const Win32_UINT SPI_GETPOWERPOLICY        = 0x0017;
+
+// -- DLL directory flags --
+const Win32_DWORD LOAD_LIBRARY_SEARCH_DEFAULT_DIRS  = 0x00001000;
+const Win32_DWORD LOAD_LIBRARY_SEARCH_APPLICATION_DIR = 0x00000200;
+const Win32_DWORD LOAD_LIBRARY_SEARCH_USER_DIRS    = 0x00000400;
+const Win32_DWORD LOAD_LIBRARY_SEARCH_SYSTEM32     = 0x00000800;
+const Win32_DWORD LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x00000100;
+
+// -- GetClassLongPtr helpers (use long in 32-bit, ptr in 64-bit) --
+const CInt GCLP_MENUNAME      = -8;
+const CInt GCLP_HBRBACKGROUND = -10;
+const CInt GCLP_HCURSOR       = -12;
+const CInt GCLP_HICON         = -14;
+const CInt GCLP_HMODULE       = -16;
+const CInt GCLP_WNDPROC       = -24;
+const CInt GCLP_CBWNDEXTRA    = -18;
+const CInt GCLP_CBCLSEXTRA    = -20;
+const CInt GCLP_LPSTR_MENUNAME= -8;
+const CInt GCLP_LPSTR_HBRBACKGROUND = -10;
+
+// -- KNOWN_FOLDERID values for SHGetKnownFolderPath --
+const Win32_GUID FOLDERID_DESKTOP        = { 0xB4BFCC3A, 0xDB2C, 0x424C, x"B0297FE99A87C641" };
+const Win32_GUID FOLDERID_PROGRAMS       = { 0xA77F5D77, 0x2E2B, 0x44C3, x"A6A2ABA7251031B0" };
+const Win32_GUID FOLDERID_DOCUMENTS      = { 0xFDD39AD0, 0x238F, 0x46AF, x"ADB46C85480369C7" };
+const Win32_GUID FOLDERID_DOWNLOADS      = { 0x374DE290, 0x123F, 0x4565, x"916439C4925E467B" };
+const Win32_GUID FOLDERID_MUSIC          = { 0x4BD8D571, 0x6D19, 0x48D3, x"BE97422220080E43" };
+const Win32_GUID FOLDERID_PICTURES       = { 0x33E28130, 0x4E1E, 0x4676, x"835A98395C3BC3BB" };
+const Win32_GUID FOLDERID_VIDEOS         = { 0x18989B1D, 0x99B5, 0x455B, x"841CAB7C74E4DDFC" };
+const Win32_GUID FOLDERID_PROFILE        = { 0x5E6C858F, 0x0E22, 0x4760, x"9AFEEA3317B67173" };
+const Win32_GUID FOLDERID_APPDATA        = { 0x3D644C9B, 0x1FA8, 0x4F30, x"9BCD75747131CB90" };
+const Win32_GUID FOLDERID_LOCALAPPDATA   = { 0xF1B32785, 0x6FBA, 0x4FCF, x"9D55D7B1D4A1C45B" };
+const Win32_GUID FOLDERID_WINDOWS        = { 0xF38BF404, 0x1D43, 0x42F2, x"930AC085A7D8049D" };
+const Win32_GUID FOLDERID_SYSTEM         = { 0x1AC14E77, 0x02E7, 0x4E5D, x"B7441B2FBC8C4411" };
+const Win32_GUID FOLDERID_SYSTEMX86      = { 0xD65231B0, 0xB2F1, 0x4857, x"A4CEAB8A1A3B95D5" };
+const Win32_GUID FOLDERID_FONTS          = { 0xFD228CB7, 0xAA11, 0x4AE6, x"B46F4C20430B0833" };
+
+alias Win32_KNOWNFOLDERID = Win32_GUID;
+alias Win32_REFKNOWNFOLDERID = Win32_KNOWNFOLDERID*;
+
+const Win32_DWORD KF_FLAG_DEFAULT              = 0x00000000;
+const Win32_DWORD KF_FLAG_FORCE_APP_DATA_REDIRECTION = 0x00080000;
+const Win32_DWORD KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET = 0x00040000;
+const Win32_DWORD KF_FLAG_FORCE_PACKAGE_REDIRECTION  = 0x00020000;
+const Win32_DWORD KF_FLAG_NO_PACKAGE_REDIRECTION    = 0x00010000;
+const Win32_DWORD KF_FLAG_FORCE_APPCONTAINER_REDIRECTION = 0x00020000;
+const Win32_DWORD KF_FLAG_NO_APPCONTAINER_REDIRECTION  = 0x00010000;
+
+// =====================================================================
+// 4. Kernel32 -- core OS functions (kernel32.dll)
+// =====================================================================
+//
+// NOTE: All names here require the consumer's project.json to list
+// "kernel32" in linked-libraries for the windows-x64 target (and
+// similar for windows-aarch64 / windows-x86).
+// =====================================================================
+
+
+// -- Process / module / error --
+extern fn Win32_DWORD getLastError() @cname("GetLastError");
+extern fn void        setLastError(Win32_DWORD dwErrCode) @cname("SetLastError");
+
+extern fn void        exitProcess(Win32_UINT uExitCode) @cname("ExitProcess");
+extern fn Win32_BOOL   terminateProcess(Win32_HANDLE hProcess, Win32_UINT uExitCode) @cname("TerminateProcess");
+extern fn Win32_BOOL   getExitCodeProcess(Win32_HANDLE hProcess, Win32_LPDWORD lpExitCode) @cname("GetExitCodeProcess");
+
+extern fn void        sleep(Win32_DWORD dwMilliseconds) @cname("Sleep");
+extern fn Win32_DWORD sleepEx(Win32_DWORD dwMilliseconds, Win32_BOOL bAlertable) @cname("SleepEx");
+extern fn Win32_DWORD getTickCount() @cname("GetTickCount");
+extern fn Win32_ULONGLONG getTickCount64() @cname("GetTickCount64");
+extern fn Win32_BOOL   queryPerformanceCounter(Win32_LARGE_INTEGER* lpPerformanceCount) @cname("QueryPerformanceCounter");
+extern fn Win32_BOOL   queryPerformanceFrequency(Win32_LARGE_INTEGER* lpFrequency) @cname("QueryPerformanceFrequency");
+
+extern fn void        getSystemTime(Win32_LPSYSTEMTIME lpSystemTime) @cname("GetSystemTime");
+extern fn void        getLocalTime(Win32_LPSYSTEMTIME lpSystemTime) @cname("GetLocalTime");
+extern fn Win32_BOOL   systemTimeToFileTime(Win32_LPSYSTEMTIME lpSystemTime, Win32_LPFILETIME lpFileTime) @cname("SystemTimeToFileTime");
+extern fn Win32_BOOL   fileTimeToSystemTime(Win32_LPFILETIME lpFileTime, Win32_LPSYSTEMTIME lpSystemTime) @cname("FileTimeToSystemTime");
+extern fn Win32_BOOL   fileTimeToLocalFileTime(Win32_LPFILETIME lpFileTime, Win32_LPFILETIME lpLocalFileTime) @cname("FileTimeToLocalFileTime");
+extern fn Win32_BOOL   localFileTimeToFileTime(Win32_LPFILETIME lpLocalFileTime, Win32_LPFILETIME lpFileTime) @cname("LocalFileTimeToFileTime");
+
+extern fn void        getSystemInfo(Win32_LPSYSTEM_INFO lpSystemInfo) @cname("GetSystemInfo");
+extern fn Win32_BOOL   isDebuggerPresent() @cname("IsDebuggerPresent");
+extern fn void        debugBreak() @cname("DebugBreak");
+extern fn void        outputDebugStringA(Win32_LPCSTR lpOutputString) @cname("OutputDebugStringA");
+extern fn void        outputDebugStringW(Win32_LPCWSTR lpOutputString) @cname("OutputDebugStringW");
+
+// -- Library loading / dynamic linking --
+extern fn Win32_HMODULE loadLibraryA(Win32_LPCSTR lpFileName) @cname("LoadLibraryA");
+extern fn Win32_HMODULE loadLibraryW(Win32_LPCWSTR lpFileName) @cname("LoadLibraryW");
+extern fn Win32_HMODULE loadLibraryExA(Win32_LPCSTR lpFileName, Win32_HANDLE hFile, Win32_DWORD dwFlags) @cname("LoadLibraryExA");
+extern fn Win32_HMODULE loadLibraryExW(Win32_LPCWSTR lpFileName, Win32_HANDLE hFile, Win32_DWORD dwFlags) @cname("LoadLibraryExW");
+extern fn Win32_BOOL   freeLibrary(Win32_HMODULE hLibModule) @cname("FreeLibrary");
+extern fn void        freeLibraryAndExitThread(Win32_HMODULE hLibModule, Win32_DWORD dwExitCode) @cname("FreeLibraryAndExitThread");
+extern fn Win32_BOOL   disableThreadLibraryCalls(Win32_HMODULE hLibModule) @cname("DisableThreadLibraryCalls");
+
+extern fn Win32_HMODULE getModuleHandleA(Win32_LPCSTR lpModuleName) @cname("GetModuleHandleA");
+extern fn Win32_HMODULE getModuleHandleW(Win32_LPCWSTR lpModuleName) @cname("GetModuleHandleW");
+extern fn Win32_BOOL   getModuleHandleExA(Win32_DWORD dwFlags, Win32_LPCSTR lpModuleName, Win32_HMODULE* phModule) @cname("GetModuleHandleExA");
+extern fn Win32_BOOL   getModuleHandleExW(Win32_DWORD dwFlags, Win32_LPCWSTR lpModuleName, Win32_HMODULE* phModule) @cname("GetModuleHandleExW");
+
+extern fn Win32_DWORD  getModuleFileNameA(Win32_HMODULE hModule, Win32_LPSTR lpFilename, Win32_DWORD nSize) @cname("GetModuleFileNameA");
+extern fn Win32_DWORD  getModuleFileNameW(Win32_HMODULE hModule, Win32_LPWSTR lpFilename, Win32_DWORD nSize) @cname("GetModuleFileNameW");
+extern fn Win32_BOOL   getModuleInformation(Win32_HANDLE hProcess, Win32_HMODULE hModule, Win32_LPMODULEINFO lpmodinfo, Win32_DWORD cb) @cname("GetModuleInformation");
+
+extern fn Win32_FARPROC getProcAddress(Win32_HMODULE hModule, Win32_LPCSTR lpProcName) @cname("GetProcAddress");
+
+// -- Process creation / termination --
+extern fn Win32_BOOL   createProcessA(Win32_LPCSTR lpApplicationName, Win32_LPSTR lpCommandLine, Win32_LPSECURITY_ATTRIBUTES lpProcessAttributes, Win32_LPSECURITY_ATTRIBUTES lpThreadAttributes, Win32_BOOL bInheritHandles, Win32_DWORD dwCreationFlags, Win32_LPVOID lpEnvironment, Win32_LPCSTR lpCurrentDirectory, Win32_LPSTARTUPINFOA lpStartupInfo, Win32_LPPROCESS_INFORMATION lpProcessInformation) @cname("CreateProcessA");
+extern fn Win32_BOOL   createProcessW(Win32_LPCWSTR lpApplicationName, Win32_LPWSTR lpCommandLine, Win32_LPSECURITY_ATTRIBUTES lpProcessAttributes, Win32_LPSECURITY_ATTRIBUTES lpThreadAttributes, Win32_BOOL bInheritHandles, Win32_DWORD dwCreationFlags, Win32_LPVOID lpEnvironment, Win32_LPCWSTR lpCurrentDirectory, Win32_LPSTARTUPINFOW lpStartupInfo, Win32_LPPROCESS_INFORMATION lpProcessInformation) @cname("CreateProcessW");
+
+// -- Threads / sync objects -- (resurrects the broader module)
+extern fn Win32_HANDLE createThread(Win32_LPSECURITY_ATTRIBUTES lpThreadAttributes, Win32_SIZE_T dwStackSize, Win32_LPVOID lpStartAddress, Win32_LPVOID lpParameter, Win32_DWORD dwCreationFlags, Win32_LPDWORD lpThreadId) @cname("CreateThread");
+extern fn Win32_UINT  getCurrentThreadId() @cname("GetCurrentThreadId");
+extern fn Win32_HANDLE getCurrentThread() @cname("GetCurrentThread");
+extern fn Win32_BOOL   getThreadId(Win32_HANDLE hThread) @cname("GetThreadId");
+extern fn Win32_HANDLE createMutexA(Win32_LPSECURITY_ATTRIBUTES lpMutexAttributes, Win32_BOOL bInitialOwner, Win32_LPCSTR lpName) @cname("CreateMutexA");
+extern fn Win32_HANDLE createMutexW(Win32_LPSECURITY_ATTRIBUTES lpMutexAttributes, Win32_BOOL bInitialOwner, Win32_LPCWSTR lpName) @cname("CreateMutexW");
+extern fn Win32_HANDLE createEventA(Win32_LPSECURITY_ATTRIBUTES lpEventAttributes, Win32_BOOL bManualReset, Win32_BOOL bInitialState, Win32_LPCSTR lpName) @cname("CreateEventA");
+extern fn Win32_HANDLE createEventW(Win32_LPSECURITY_ATTRIBUTES lpEventAttributes, Win32_BOOL bManualReset, Win32_BOOL bInitialState, Win32_LPCWSTR lpName) @cname("CreateEventW");
+extern fn Win32_HANDLE createSemaphoreA(Win32_LPSECURITY_ATTRIBUTES lpSemaphoreAttributes, Win32_LONG lInitialCount, Win32_LONG lMaximumCount, Win32_LPCSTR lpName) @cname("CreateSemaphoreA");
+extern fn Win32_HANDLE createSemaphoreW(Win32_LPSECURITY_ATTRIBUTES lpSemaphoreAttributes, Win32_LONG lInitialCount, Win32_LONG lMaximumCount, Win32_LPCWSTR lpName) @cname("CreateSemaphoreW");
+extern fn Win32_BOOL   releaseMutex(Win32_HANDLE hMutex) @cname("ReleaseMutex");
+extern fn Win32_BOOL   releaseSemaphore(Win32_HANDLE hSemaphore, Win32_LONG lReleaseCount, Win32_LPLONG lpPreviousCount) @cname("ReleaseSemaphore");
+extern fn Win32_BOOL   setEvent(Win32_HANDLE hEvent) @cname("SetEvent");
+extern fn Win32_BOOL   resetEvent(Win32_HANDLE hEvent) @cname("ResetEvent");
+extern fn Win32_DWORD  waitForSingleObject(Win32_HANDLE hHandle, Win32_DWORD dwMilliseconds) @cname("WaitForSingleObject");
+extern fn Win32_DWORD  waitForSingleObjectEx(Win32_HANDLE hHandle, Win32_DWORD dwMilliseconds, Win32_BOOL bAlertable) @cname("WaitForSingleObjectEx");
+extern fn Win32_DWORD  waitForMultipleObjects(Win32_DWORD nCount, Win32_HANDLE* lpHandles, Win32_BOOL bWaitAll, Win32_DWORD dwMilliseconds) @cname("WaitForMultipleObjects");
+extern fn Win32_DWORD  waitForMultipleObjectsEx(Win32_DWORD nCount, Win32_HANDLE* lpHandles, Win32_BOOL bWaitAll, Win32_DWORD dwMilliseconds, Win32_BOOL bAlertable) @cname("WaitForMultipleObjectsEx");
+extern fn Win32_BOOL   closeHandle(Win32_HANDLE hObject) @cname("CloseHandle");
+extern fn Win32_BOOL   duplicateHandle(Win32_HANDLE hSourceprocessHandle, Win32_HANDLE hSourceHandle, Win32_HANDLE hTargetprocessHandle, Win32_HANDLE* lpTargetHandle, Win32_DWORD dwdesiredAccess, Win32_BOOL bInheritHandle, Win32_DWORD dwOptions) @cname("DuplicateHandle");
+
+// -- File I/O --
+extern fn Win32_HANDLE createFileA(Win32_LPCSTR lpFileName, Win32_DWORD dwdesiredAccess, Win32_DWORD dwShareMode, Win32_LPSECURITY_ATTRIBUTES lpSecurityAttributes, Win32_DWORD dwCreationDisposition, Win32_DWORD dwFlagsAndAttributes, Win32_HANDLE hTemplateFile) @cname("CreateFileA");
+extern fn Win32_HANDLE createFileW(Win32_LPCWSTR lpFileName, Win32_DWORD dwdesiredAccess, Win32_DWORD dwShareMode, Win32_LPSECURITY_ATTRIBUTES lpSecurityAttributes, Win32_DWORD dwCreationDisposition, Win32_DWORD dwFlagsAndAttributes, Win32_HANDLE hTemplateFile) @cname("CreateFileW");
+extern fn Win32_BOOL   readFile(Win32_HANDLE hFile, Win32_LPVOID lpBuffer, Win32_DWORD nNumberOfBytesToRead, Win32_LPDWORD lpNumberOfBytesRead, Win32_LPOVERLAPPED lpOverlapped) @cname("ReadFile");
+extern fn Win32_BOOL   writeFile(Win32_HANDLE hFile, Win32_LPCVOID lpBuffer, Win32_DWORD nNumberOfBytesToWrite, Win32_LPDWORD lpNumberOfBytesWritten, Win32_LPOVERLAPPED lpOverlapped) @cname("WriteFile");
+extern fn Win32_BOOL   flushFileBuffers(Win32_HANDLE hFile) @cname("FlushFileBuffers");
+extern fn Win32_DWORD  setFilePointer(Win32_HANDLE hFile, Win32_LONG lDistanceToMove, Win32_PLONG lpDistanceToMoveHigh, Win32_DWORD dwMoveMethod) @cname("SetFilePointer");
+extern fn Win32_BOOL   setFilePointerEx(Win32_HANDLE hFile, Win32_LARGE_INTEGER liDistanceToMove, Win32_PLARGE_INTEGER lpNewFilePointer, Win32_DWORD dwMoveMethod) @cname("SetFilePointerEx");
+extern fn Win32_DWORD  getFileSize(Win32_HANDLE hFile, Win32_LPDWORD lpFileSizeHigh) @cname("GetFileSize");
+extern fn Win32_BOOL   getFileSizeEx(Win32_HANDLE hFile, Win32_PLARGE_INTEGER lpFileSize) @cname("GetFileSizeEx");
+extern fn Win32_BOOL   deleteFileA(Win32_LPCSTR lpFileName) @cname("DeleteFileA");
+extern fn Win32_BOOL   deleteFileW(Win32_LPCWSTR lpFileName) @cname("DeleteFileW");
+extern fn Win32_BOOL   moveFileA(Win32_LPCSTR lpExistingFileName, Win32_LPCSTR lpNewFileName) @cname("MoveFileA");
+extern fn Win32_BOOL   moveFileW(Win32_LPCWSTR lpExistingFileName, Win32_LPCWSTR lpNewFileName) @cname("MoveFileW");
+extern fn Win32_BOOL   moveFileExA(Win32_LPCSTR lpExistingFileName, Win32_LPCSTR lpNewFileName, Win32_DWORD dwFlags) @cname("MoveFileExA");
+extern fn Win32_BOOL   moveFileExW(Win32_LPCWSTR lpExistingFileName, Win32_LPCWSTR lpNewFileName, Win32_DWORD dwFlags) @cname("MoveFileExW");
+extern fn Win32_BOOL   copyFileA(Win32_LPCSTR lpExistingFileName, Win32_LPCSTR lpNewFileName, Win32_BOOL bFailIfExists) @cname("CopyFileA");
+extern fn Win32_BOOL   copyFileW(Win32_LPCWSTR lpExistingFileName, Win32_LPCWSTR lpNewFileName, Win32_BOOL bFailIfExists) @cname("CopyFileW");
+extern fn Win32_BOOL   getTempPathA(Win32_DWORD nBufferLength, Win32_LPSTR lpBuffer) @cname("GetTempPathA");
+extern fn Win32_BOOL   getTempPathW(Win32_DWORD nBufferLength, Win32_LPWSTR lpBuffer) @cname("GetTempPathW");
+extern fn Win32_UINT  getTempFileNameA(Win32_LPCSTR lpPathName, Win32_LPCSTR lpPrefixString, Win32_UINT uUnique, Win32_LPSTR lpTempFileName) @cname("GetTempFileNameA");
+extern fn Win32_UINT  getTempFileNameW(Win32_LPCWSTR lpPathName, Win32_LPCWSTR lpPrefixString, Win32_UINT uUnique, Win32_LPWSTR lpTempFileName) @cname("GetTempFileNameW");
+extern fn Win32_DWORD  getCurrentDirectoryA(Win32_DWORD nBufferLength, Win32_LPSTR lpBuffer) @cname("GetCurrentDirectoryA");
+extern fn Win32_DWORD  getCurrentDirectoryW(Win32_DWORD nBufferLength, Win32_LPWSTR lpBuffer) @cname("GetCurrentDirectoryW");
+extern fn Win32_BOOL   setCurrentDirectoryA(Win32_LPCSTR lpPathName) @cname("SetCurrentDirectoryA");
+extern fn Win32_BOOL   setCurrentDirectoryW(Win32_LPCWSTR lpPathName) @cname("SetCurrentDirectoryW");
+extern fn Win32_BOOL   createDirectoryA(Win32_LPCSTR lpPathName, Win32_LPSECURITY_ATTRIBUTES lpSecurityAttributes) @cname("CreateDirectoryA");
+extern fn Win32_BOOL   createDirectoryW(Win32_LPCWSTR lpPathName, Win32_LPSECURITY_ATTRIBUTES lpSecurityAttributes) @cname("CreateDirectoryW");
+extern fn Win32_BOOL   removeDirectoryA(Win32_LPCSTR lpPathName) @cname("RemoveDirectoryA");
+extern fn Win32_BOOL   removeDirectoryW(Win32_LPCWSTR lpPathName) @cname("RemoveDirectoryW");
+extern fn Win32_DWORD  getFileAttributesA(Win32_LPCSTR lpFileName) @cname("GetFileAttributesA");
+extern fn Win32_DWORD  getFileAttributesW(Win32_LPCWSTR lpFileName) @cname("GetFileAttributesW");
+extern fn Win32_BOOL   setFileAttributesA(Win32_LPCSTR lpFileName, Win32_DWORD dwFileAttributes) @cname("SetFileAttributesA");
+extern fn Win32_BOOL   setFileAttributesW(Win32_LPCWSTR lpFileName, Win32_DWORD dwFileAttributes) @cname("SetFileAttributesW");
+extern fn Win32_HANDLE findFirstFileA(Win32_LPCSTR lpFileName, Win32_LPFIND_DATAA lpFindFileData) @cname("FindFirstFileA");
+extern fn Win32_HANDLE findFirstFileW(Win32_LPCWSTR lpFileName, Win32_LPFIND_DATAW lpFindFileData) @cname("FindFirstFileW");
+extern fn Win32_BOOL   findNextFileA(Win32_HANDLE hFindFile, Win32_LPFIND_DATAA lpFindFileData) @cname("FindNextFileA");
+extern fn Win32_BOOL   findNextFileW(Win32_HANDLE hFindFile, Win32_LPFIND_DATAW lpFindFileData) @cname("FindNextFileW");
+extern fn Win32_BOOL   findClose(Win32_HANDLE hFindFile) @cname("FindClose");
+
+// -- Memory --
+extern fn Win32_LPVOID heapAlloc(Win32_HANDLE hHeap, Win32_DWORD dwFlags, Win32_SIZE_T dwBytes) @cname("HeapAlloc");
+extern fn Win32_LPVOID heapReAlloc(Win32_HANDLE hHeap, Win32_DWORD dwFlags, Win32_LPVOID lpMem, Win32_SIZE_T dwBytes) @cname("HeapReAlloc");
+extern fn Win32_BOOL   heapFree(Win32_HANDLE hHeap, Win32_DWORD dwFlags, Win32_LPVOID lpMem) @cname("HeapFree");
+extern fn Win32_HANDLE heapCreate(Win32_DWORD flOptions, Win32_SIZE_T dwInitialSize, Win32_SIZE_T dwMaximumSize) @cname("HeapCreate");
+extern fn Win32_BOOL   heapDestroy(Win32_HANDLE hHeap) @cname("HeapDestroy");
+extern fn Win32_HANDLE getProcessHeap() @cname("GetProcessHeap");
+
+extern fn Win32_LPVOID virtualAlloc(Win32_LPVOID lpAddress, Win32_SIZE_T dwSize, Win32_DWORD flAllocationType, Win32_DWORD flProtect) @cname("VirtualAlloc");
+extern fn Win32_LPVOID virtualAllocEx(Win32_HANDLE hProcess, Win32_LPVOID lpAddress, Win32_SIZE_T dwSize, Win32_DWORD flAllocationType, Win32_DWORD flProtect) @cname("VirtualAllocEx");
+extern fn Win32_BOOL   virtualFree(Win32_LPVOID lpAddress, Win32_SIZE_T dwSize, Win32_DWORD dwFreeType) @cname("VirtualFree");
+extern fn Win32_BOOL   virtualFreeEx(Win32_HANDLE hProcess, Win32_LPVOID lpAddress, Win32_SIZE_T dwSize, Win32_DWORD dwFreeType) @cname("VirtualFreeEx");
+extern fn Win32_BOOL   virtualProtect(Win32_LPVOID lpAddress, Win32_SIZE_T dwSize, Win32_DWORD flNewProtect, Win32_PDWORD lpflOldProtect) @cname("VirtualProtect");
+extern fn Win32_BOOL   virtualProtectEx(Win32_HANDLE hProcess, Win32_LPVOID lpAddress, Win32_SIZE_T dwSize, Win32_DWORD flNewProtect, Win32_PDWORD lpflOldProtect) @cname("VirtualProtectEx");
+extern fn Win32_BOOL   virtualQuery(Win32_LPCVOID lpAddress, void* lpBuffer, Win32_DWORD dwLength) @cname("VirtualQuery");
+extern fn Win32_BOOL   virtualQueryEx(Win32_HANDLE hProcess, Win32_LPCVOID lpAddress, void* lpBuffer, Win32_DWORD dwLength) @cname("VirtualQueryEx");
+
+extern fn Win32_HANDLE globalAlloc(Win32_DWORD uFlags, Win32_SIZE_T dwBytes) @cname("GlobalAlloc");
+extern fn Win32_HANDLE globalFree(Win32_HANDLE hMem) @cname("GlobalFree");
+extern fn Win32_LPVOID globalLock(Win32_HANDLE hMem) @cname("GlobalLock");
+extern fn Win32_BOOL   globalUnlock(Win32_HANDLE hMem) @cname("GlobalUnlock");
+
+// -- FormatMessage (for error strings etc.) --
+extern fn Win32_DWORD  formatMessageA(Win32_DWORD dwFlags, Win32_LPCVOID lpSource, Win32_DWORD dwMessageId, Win32_DWORD dwLanguageId, Win32_LPSTR lpBuffer, Win32_DWORD nSize ) @cname("FormatMessageA");
+extern fn Win32_DWORD  formatMessageW(Win32_DWORD dwFlags, Win32_LPCVOID lpSource, Win32_DWORD dwMessageId, Win32_DWORD dwLanguageId, Win32_LPWSTR lpBuffer, Win32_DWORD nSize ) @cname("FormatMessageW");
+
+// -- Console --
+extern fn Win32_HANDLE getStdHandle(Win32_DWORD nStdHandle) @cname("GetStdHandle");
+extern fn Win32_BOOL   setStdHandle(Win32_DWORD nStdHandle, Win32_HANDLE hHandle) @cname("SetStdHandle");
+extern fn Win32_BOOL   writeConsoleA(Win32_HANDLE hConsoleOutput, Win32_LPCVOID lpBuffer, Win32_DWORD nNumberOfCharsToWrite, Win32_LPDWORD lpNumberOfCharsWritten, Win32_LPVOID lpReserved) @cname("WriteConsoleA");
+extern fn Win32_BOOL   writeConsoleW(Win32_HANDLE hConsoleOutput, Win32_LPCVOID lpBuffer, Win32_DWORD nNumberOfCharsToWrite, Win32_LPDWORD lpNumberOfCharsWritten, Win32_LPVOID lpReserved) @cname("WriteConsoleW");
+extern fn Win32_BOOL   readConsoleA(Win32_HANDLE hConsoleInput, Win32_LPVOID lpBuffer, Win32_DWORD nNumberOfCharsToRead, Win32_LPDWORD lpNumberOfCharsRead, Win32_LPVOID lpReserved) @cname("ReadConsoleA");
+extern fn Win32_BOOL   readConsoleW(Win32_HANDLE hConsoleInput, Win32_LPVOID lpBuffer, Win32_DWORD nNumberOfCharsToRead, Win32_LPDWORD lpNumberOfCharsRead, Win32_LPVOID lpReserved) @cname("ReadConsoleW");
+extern fn Win32_BOOL   getConsoleScreenBufferInfo(Win32_HANDLE hConsoleOutput, Win32_PCONSOLE_SCREEN_BUFFER_INFO lpConsoleScreenBufferInfo) @cname("GetConsoleScreenBufferInfo");
+extern fn Win32_BOOL   setConsoleCursorPosition(Win32_HANDLE hConsoleOutput, Win32_COORD dwCursorPosition) @cname("SetConsoleCursorPosition");
+extern fn Win32_BOOL   setConsoleMode(Win32_HANDLE hConsoleHandle, Win32_DWORD dwMode) @cname("SetConsoleMode");
+extern fn Win32_BOOL   getConsoleMode(Win32_HANDLE hConsoleHandle, Win32_LPDWORD lpMode) @cname("GetConsoleMode");
+
+// =====================================================================
+// 5. User32 -- windows / messages / GUI (user32.dll)
+// =====================================================================
+
+extern fn CInt         messageBoxA(Win32_HWND hWnd, Win32_LPCSTR lpText, Win32_LPCSTR lpCaption, Win32_UINT uType) @cname("MessageBoxA");
+extern fn CInt         messageBoxW(Win32_HWND hWnd, Win32_LPCWSTR lpText, Win32_LPCWSTR lpCaption, Win32_UINT uType) @cname("MessageBoxW");
+// Default `messageBox` resolves to the Unicode variant.
+macro CInt messageBox(Win32_HWND hWnd, Win32_LPCWSTR lpText, Win32_LPCWSTR lpCaption, Win32_UINT uType) @if(env::WIN32)
+{
+	return messageBoxW(hWnd, lpText, lpCaption, uType);
+}
+
+extern fn Win32_HWND   createWindowExW(Win32_DWORD dwExStyle, Win32_LPCWSTR lpClassName, Win32_LPCWSTR lpWindowName, Win32_DWORD dwStyle, CInt x, CInt y, CInt nWidth, CInt nHeight, Win32_HWND hWndParent, Win32_HMENU hMenu, Win32_HINSTANCE hInstance, Win32_LPVOID lpParam) @cname("CreateWindowExW");
+extern fn Win32_ATOM   registerClassExW(Win32_WNDCLASSEXW* lpwcx) @cname("RegisterClassExW");
+extern fn Win32_HDC    beginPaint(Win32_HWND hWnd, Win32_LPPAINTSTRUCT lpPaint) @cname("BeginPaint");
+extern fn Win32_BOOL   endPaint(Win32_HWND hWnd, Win32_LPPAINTSTRUCT lpPaint) @cname("EndPaint");
+extern fn Win32_BOOL   showWindow(Win32_HWND hWnd, CInt nCmdShow) @cname("ShowWindow");
+extern fn Win32_BOOL   updateWindow(Win32_HWND hWnd) @cname("UpdateWindow");
+extern fn Win32_BOOL   destroyWindow(Win32_HWND hWnd) @cname("DestroyWindow");
+extern fn Win32_BOOL   isWindow(Win32_HWND hWnd) @cname("IsWindow");
+extern fn Win32_BOOL   invalidateRect(Win32_HWND hWnd, Win32_RECT* lpRect, Win32_BOOL bErase) @cname("InvalidateRect");
+extern fn Win32_LRESULT defWindowProcW(Win32_HWND hWnd, Win32_UINT msg, Win32_WPARAM wParam, Win32_LPARAM lParam) @cname("DefWindowProcW");
+extern fn Win32_LRESULT callWindowProcW(Win32_WNDPROC lpPrevWndFunc, Win32_HWND hWnd, Win32_UINT msg, Win32_WPARAM wParam, Win32_LPARAM lParam) @cname("CallWindowProcW");
+extern fn Win32_BOOL   getMessageW(Win32_LPMSG lpMsg, Win32_HWND hWnd, Win32_UINT wMsgFilterMin, Win32_UINT wMsgFilterMax) @cname("GetMessageW");
+extern fn Win32_BOOL   peekMessageW(Win32_LPMSG lpMsg, Win32_HWND hWnd, Win32_UINT wMsgFilterMin, Win32_UINT wMsgFilterMax, Win32_UINT wRemoveMsg) @cname("PeekMessageW");
+extern fn Win32_BOOL   translateMessage(Win32_MSG* lpMsg) @cname("TranslateMessage");
+extern fn Win32_BOOL   dispatchMessageW(Win32_MSG* lpMsg) @cname("DispatchMessageW");
+extern fn Win32_LRESULT sendMessageW(Win32_HWND hWnd, Win32_UINT msg, Win32_WPARAM wParam, Win32_LPARAM lParam) @cname("SendMessageW");
+extern fn Win32_BOOL   postMessageW(Win32_HWND hWnd, Win32_UINT msg, Win32_WPARAM wParam, Win32_LPARAM lParam) @cname("PostMessageW");
+extern fn void         postQuitMessage(CInt nExitCode) @cname("PostQuitMessage");
+
+extern fn Win32_HCURSOR loadCursorW(Win32_HINSTANCE hInstance, Win32_LPCWSTR lpCursorName) @cname("LoadCursorW");
+extern fn Win32_HICON   loadIconW(Win32_HINSTANCE hInstance, Win32_LPCWSTR lpIconName) @cname("LoadIconW");
+
+extern fn Win32_HDC     getDC(Win32_HWND hWnd) @cname("GetDC");
+extern fn CInt          releaseDC(Win32_HWND hWnd, Win32_HDC hDC) @cname("ReleaseDC");
+extern fn Win32_BOOL    getClientRect(Win32_HWND hWnd, Win32_LPRECT lpRect) @cname("GetClientRect");
+extern fn Win32_BOOL    getWindowRect(Win32_HWND hWnd, Win32_LPRECT lpRect) @cname("GetWindowRect");
+extern fn Win32_BOOL    clientToScreen(Win32_HWND hWnd, Win32_LPPOINT lpPoint) @cname("ClientToScreen");
+extern fn Win32_BOOL    screenToClient(Win32_HWND hWnd, Win32_LPPOINT lpPoint) @cname("ScreenToClient");
+
+extern fn Win32_BOOL    setWindowTextW(Win32_HWND hWnd, Win32_LPCWSTR lpString) @cname("SetWindowTextW");
+extern fn CInt          getWindowTextW(Win32_HWND hWnd, Win32_LPWSTR lpString, CInt nMaxCount) @cname("GetWindowTextW");
+extern fn CInt          getWindowTextLengthW(Win32_HWND hWnd) @cname("GetWindowTextLengthW");
+
+extern fn Win32_HWND    setFocus(Win32_HWND hWnd) @cname("SetFocus");
+extern fn Win32_HWND    getFocus() @cname("GetFocus");
+extern fn Win32_HWND    setActiveWindow(Win32_HWND hWnd) @cname("SetActiveWindow");
+extern fn Win32_HWND    getActiveWindow() @cname("GetActiveWindow");
+extern fn Win32_HWND    getForegroundWindow() @cname("GetForegroundWindow");
+extern fn Win32_BOOL    setForegroundWindow(Win32_HWND hWnd) @cname("SetForegroundWindow");
+extern fn Win32_HWND    findWindowW(Win32_LPCWSTR lpClassName, Win32_LPCWSTR lpWindowName) @cname("FindWindowW");
+
+extern fn Win32_BOOL    messageBeep(Win32_UINT uType) @cname("MessageBeep");
+extern fn void          postThreadMessageW(Win32_DWORD idThread, Win32_UINT msg, Win32_WPARAM wParam, Win32_LPARAM lParam) @cname("PostThreadMessageW");
+
+extern fn Win32_SHORT         getAsyncKeyState(CInt vKey) @cname("GetAsyncKeyState");
+extern fn Win32_SHORT         getKeyState(CInt vKey) @cname("GetKeyState");
+extern fn Win32_BOOL    getKeyboardState(Win32_BYTE* lpKeyState) @cname("GetKeyboardState");
+extern fn Win32_UINT    mapVirtualKeyW(Win32_UINT uCode, Win32_UINT uMapType) @cname("MapVirtualKeyW");
+extern fn Win32_INT     getSystemMetrics(CInt nIndex) @cname("GetSystemMetrics");
+extern fn Win32_BOOL    systemParametersInfoW(Win32_UINT uiAction, Win32_UINT uiParam, Win32_LPVOID pvParam, Win32_UINT fWinIni) @cname("SystemParametersInfoW");
+
+// SetWindowLong vs SetWindowLongPtr: pick the right one based on bitness.
+extern fn Win32_LONG_PTR getWindowLongPtrW(Win32_HWND hWnd, CInt nIndex) @cname("GetWindowLongPtrW");
+extern fn Win32_LONG     getWindowLongW(Win32_HWND hWnd, CInt nIndex) @cname("GetWindowLongW");
+extern fn Win32_LONG_PTR setWindowLongPtrW(Win32_HWND hWnd, CInt nIndex, Win32_LONG_PTR dwNewLong) @cname("SetWindowLongPtrW");
+extern fn Win32_LONG     setWindowLongW(Win32_HWND hWnd, CInt nIndex, Win32_LONG dwNewLong) @cname("SetWindowLongW");
+
+macro Win32_LONG_PTR getWindowLong(Win32_HWND hWnd, CInt nIndex) @if(env::WIN32)
+{
+	$if env::ARCH_64_BIT:
+		return getWindowLongPtrW(hWnd, nIndex);
+	$else
+		return getWindowLongW(hWnd, nIndex);
+	$endif
+}
+macro Win32_LONG_PTR setWindowLong(Win32_HWND hWnd, CInt nIndex, Win32_LONG_PTR dwNewLong) @if(env::WIN32)
+{
+	$if env::ARCH_64_BIT:
+		return setWindowLongPtrW(hWnd, nIndex, dwNewLong);
+	$else
+		return setWindowLongW(hWnd, nIndex, (Win32_LONG)dwNewLong);
+	$endif
+}
+
+// =====================================================================
+// 6. Gdi32 -- basic graphics (gdi32.dll)
+// =====================================================================
+
+extern fn Win32_HBRUSH  createSolidBrush(Win32_COLORREF color) @cname("CreateSolidBrush");
+extern fn Win32_HPEN    createPen(CInt style, CInt width, Win32_COLORREF color) @cname("CreatePen");
+extern fn Win32_HFONT   createFontW(CInt nHeight, CInt nWidth, CInt nEscapement, CInt nOrientation, CInt fnWeight, Win32_DWORD fdwItalic, Win32_DWORD fdwUnderline, Win32_DWORD fdwStrikeOut, Win32_DWORD fdwCharSet, Win32_DWORD fdwOutputPrecision, Win32_DWORD fdwClipPrecision, Win32_DWORD fdwQuality, Win32_DWORD fdwPitchAndFamily, Win32_LPCWSTR lpszFace) @cname("CreateFontW");
+extern fn Win32_HGDIOBJ selectObject(Win32_HDC hdc, Win32_HGDIOBJ h) @cname("SelectObject");
+extern fn Win32_BOOL    deleteObject(Win32_HGDIOBJ ho) @cname("DeleteObject");
+extern fn Win32_HGDIOBJ getStockObject(CInt fnObject) @cname("GetStockObject");
+extern fn Win32_COLORREF setTextColor(Win32_HDC hdc, Win32_COLORREF color) @cname("SetTextColor");
+extern fn Win32_COLORREF setBkColor(Win32_HDC hdc, Win32_COLORREF color) @cname("SetBkColor");
+extern fn CInt          setBkMode(Win32_HDC hdc, CInt mode) @cname("SetBkMode");
+extern fn Win32_BOOL    textOutW(Win32_HDC hdc, CInt x, CInt y, Win32_LPCWSTR lpString, CInt c) @cname("TextOutW");
+extern fn Win32_BOOL    textOutA(Win32_HDC hdc, CInt x, CInt y, Win32_LPCSTR lpString, CInt c) @cname("TextOutA");
+extern fn Win32_BOOL    moveToEx(Win32_HDC hdc, CInt x, CInt y, Win32_POINT* lppt) @cname("MoveToEx");
+extern fn Win32_BOOL    lineTo(Win32_HDC hdc, CInt x, CInt y) @cname("LineTo");
+extern fn Win32_BOOL    rectangle(Win32_HDC hdc, CInt left, CInt top, CInt right, CInt bottom) @cname("Rectangle");
+extern fn Win32_BOOL    ellipse(Win32_HDC hdc, CInt left, CInt top, CInt right, CInt bottom) @cname("Ellipse");
+extern fn Win32_BOOL    roundRect(Win32_HDC hdc, CInt left, CInt top, CInt right, CInt bottom, CInt width, CInt height) @cname("RoundRect");
+extern fn Win32_BOOL    bitBlt(Win32_HDC hdc, CInt x, CInt y, CInt cx, CInt cy, Win32_HDC hdcSrc, CInt x1, CInt y1, Win32_DWORD rop) @cname("BitBlt");
+extern fn Win32_BOOL    stretchBlt(Win32_HDC hdcDest, CInt xDest, CInt yDest, CInt wDest, CInt hDest, Win32_HDC hdcSrc, CInt xSrc, CInt ySrc, CInt wSrc, CInt hSrc, Win32_DWORD rop) @cname("StretchBlt");
+extern fn Win32_BOOL    patBlt(Win32_HDC hdc, CInt x, CInt y, CInt cx, CInt cy, Win32_DWORD rop) @cname("PatBlt");
+extern fn Win32_BOOL    getTextExtentPoint32W(Win32_HDC hdc, Win32_LPCWSTR lpString, CInt c, Win32_SIZE* lpSize) @cname("GetTextExtentPoint32W");
+extern fn Win32_COLORREF setPixel(Win32_HDC hdc, CInt x, CInt y, Win32_COLORREF color) @cname("SetPixel");
+extern fn Win32_COLORREF getPixel(Win32_HDC hdc, CInt x, CInt y) @cname("GetPixel");
+
+// =====================================================================
+// 7. Advapi32 -- registry / services (advapi32.dll)
+// =====================================================================
+
+extern fn Win32_LSTATUS regOpenKeyExA(Win32_HKEY hKey, Win32_LPCSTR lpSubKey, Win32_DWORD ulOptions, Win32_SAM samDesired, Win32_PHKEY phkResult) @cname("RegOpenKeyExA");
+extern fn Win32_LSTATUS regOpenKeyExW(Win32_HKEY hKey, Win32_LPCWSTR lpSubKey, Win32_DWORD ulOptions, Win32_SAM samDesired, Win32_PHKEY phkResult) @cname("RegOpenKeyExW");
+extern fn Win32_LSTATUS regCloseKey(Win32_HKEY hKey) @cname("RegCloseKey");
+extern fn Win32_LSTATUS regCreateKeyExA(Win32_HKEY hKey, Win32_LPCSTR lpSubKey, Win32_DWORD dwReserved, Win32_LPSTR lpClass, Win32_DWORD dwOptions, Win32_SAM samDesired, Win32_LPSECURITY_ATTRIBUTES lpSecurityAttributes, Win32_PHKEY phkResult, Win32_LPDWORD lpdwDisposition) @cname("RegCreateKeyExA");
+extern fn Win32_LSTATUS regCreateKeyExW(Win32_HKEY hKey, Win32_LPCWSTR lpSubKey, Win32_DWORD dwReserved, Win32_LPWSTR lpClass, Win32_DWORD dwOptions, Win32_SAM samDesired, Win32_LPSECURITY_ATTRIBUTES lpSecurityAttributes, Win32_PHKEY phkResult, Win32_LPDWORD lpdwDisposition) @cname("RegCreateKeyExW");
+extern fn Win32_LSTATUS regQueryValueExA(Win32_HKEY hKey, Win32_LPCSTR lpValueName, Win32_LPDWORD lpReserved, Win32_LPDWORD lpType, Win32_LPBYTE lpData, Win32_LPDWORD lpcbData) @cname("RegQueryValueExA");
+extern fn Win32_LSTATUS regQueryValueExW(Win32_HKEY hKey, Win32_LPCWSTR lpValueName, Win32_LPDWORD lpReserved, Win32_LPDWORD lpType, Win32_LPBYTE lpData, Win32_LPDWORD lpcbData) @cname("RegQueryValueExW");
+extern fn Win32_LSTATUS regSetValueExA(Win32_HKEY hKey, Win32_LPCSTR lpValueName, Win32_DWORD dwReserved, Win32_DWORD dwType, Win32_LPCBYTE lpData, Win32_DWORD cbData) @cname("RegSetValueExA");
+extern fn Win32_LSTATUS regSetValueExW(Win32_HKEY hKey, Win32_LPCWSTR lpValueName, Win32_DWORD dwReserved, Win32_DWORD dwType, Win32_LPCBYTE lpData, Win32_DWORD cbData) @cname("RegSetValueExW");
+extern fn Win32_LSTATUS regDeleteKeyA(Win32_HKEY hKey, Win32_LPCSTR lpSubKey) @cname("RegDeleteKeyA");
+extern fn Win32_LSTATUS regDeleteKeyW(Win32_HKEY hKey, Win32_LPCWSTR lpSubKey) @cname("RegDeleteKeyW");
+extern fn Win32_LSTATUS regDeleteValueA(Win32_HKEY hKey, Win32_LPCSTR lpValueName) @cname("RegDeleteValueA");
+extern fn Win32_LSTATUS regDeleteValueW(Win32_HKEY hKey, Win32_LPCWSTR lpValueName) @cname("RegDeleteValueW");
+extern fn Win32_LSTATUS regEnumKeyExA(Win32_HKEY hKey, Win32_DWORD dwIndex, Win32_LPSTR lpName, Win32_LPDWORD lpcchName, Win32_LPDWORD lpReserved, Win32_LPSTR lpClass, Win32_LPDWORD lpcchClass, Win32_LPFILETIME lpftLastWriteTime) @cname("RegEnumKeyExA");
+extern fn Win32_LSTATUS regEnumKeyExW(Win32_HKEY hKey, Win32_DWORD dwIndex, Win32_LPWSTR lpName, Win32_LPDWORD lpcchName, Win32_LPDWORD lpReserved, Win32_LPWSTR lpClass, Win32_LPDWORD lpcchClass, Win32_LPFILETIME lpftLastWriteTime) @cname("RegEnumKeyExW");
+// -- Access tokens --
+extern fn Win32_BOOL   openProcessToken(Win32_HANDLE processHandle, Win32_DWORD desiredAccess, Win32_HANDLE* tokenHandle) @cname("OpenProcessToken");
+extern fn Win32_BOOL   lookupPrivilegeValueA(Win32_LPCSTR lpSystemName, Win32_LPCSTR lpName, Win32_LUID_AND_ATTRIBUTES* lpLuid) @cname("LookupPrivilegeValueA");
+extern fn Win32_BOOL   lookupPrivilegeValueW(Win32_LPCWSTR lpSystemName, Win32_LPCWSTR lpName, Win32_LUID* lpLuid) @cname("LookupPrivilegeValueW");
+
+struct Win32_LUID
+{
+	Win32_DWORD lowPart;
+	Win32_LONG  highPart;
+}
+struct Win32_LUID_AND_ATTRIBUTES
+{
+	Win32_LUID  luid;
+	Win32_DWORD attributes;
+}
+alias Win32_LPLUID_AND_ATTRIBUTES = Win32_LUID_AND_ATTRIBUTES*;
+
+// =====================================================================
+// 8. Shell32 -- shell APIs and known folders (shell32.dll)
+// =====================================================================
+
+extern fn Win32_HRESULT shGetKnownFolderPath(Win32_REFKNOWNFOLDERID rfid, Win32_DWORD dwFlags, Win32_HANDLE hToken, Win32_PWSTR* ppszPath) @cname("SHGetKnownFolderPath");
+extern fn Win32_HRESULT shGetFolderPathA(Win32_HANDLE hwndOwner, CInt nFolder, Win32_HANDLE hToken, Win32_DWORD dwFlags, Win32_LPSTR pszPath) @cname("SHGetFolderPathA");
+extern fn Win32_HRESULT shGetFolderPathW(Win32_HANDLE hwndOwner, CInt nFolder, Win32_HANDLE hToken, Win32_DWORD dwFlags, Win32_LPWSTR pszPath) @cname("SHGetFolderPathW");
+extern fn Win32_HRESULT shGetSpecialFolderPathA(Win32_HANDLE hwndOwner, Win32_LPSTR lpszPath, CInt csidl, Win32_BOOL fCreate) @cname("SHGetSpecialFolderPathA");
+extern fn Win32_HRESULT shGetSpecialFolderPathW(Win32_HANDLE hwndOwner, Win32_LPWSTR lpszPath, CInt csidl, Win32_BOOL fCreate) @cname("SHGetSpecialFolderPathW");
+
+// ShellExecute* returns an HINSTANCE-cast value >32 on success.
+extern fn Win32_HINSTANCE shellExecuteA(Win32_HWND hwnd, Win32_LPCSTR lpOperation, Win32_LPCSTR lpFile, Win32_LPCSTR lpParameters, Win32_LPCSTR lpDirectory, CInt nShowCmd) @cname("ShellExecuteA");
+extern fn Win32_HINSTANCE shellExecuteW(Win32_HWND hwnd, Win32_LPCWSTR lpOperation, Win32_LPCWSTR lpFile, Win32_LPCWSTR lpParameters, Win32_LPCWSTR lpDirectory, CInt nShowCmd) @cname("ShellExecuteW");
+
+// CSIDL values (legacy SHGetFolderPath variants).
+const CInt CSIDL_DESKTOP                = 0x0000;
+const CInt CSIDL_PROGRAMS               = 0x0002;
+const CInt CSIDL_PERSONAL               = 0x0005;
+const CInt CSIDL_FAVORITES              = 0x0006;
+const CInt CSIDL_STARTUP                = 0x0007;
+const CInt CSIDL_RECENT                 = 0x0008;
+const CInt CSIDL_SENDTO                 = 0x0009;
+const CInt CSIDL_STARTMENU              = 0x000B;
+const CInt CSIDL_MYMUSIC                = 0x000D;
+const CInt CSIDL_MYVIDEO                = 0x000E;
+const CInt CSIDL_DESKTOPDIRECTORY       = 0x0010;
+const CInt CSIDL_DRIVES                 = 0x0011;
+const CInt CSIDL_NETWORK                = 0x0012;
+const CInt CSIDL_NETHOOD                = 0x0013;
+const CInt CSIDL_FONTS                  = 0x0014;
+const CInt CSIDL_TEMPLATES              = 0x0015;
+const CInt CSIDL_COMMON_STARTMENU       = 0x0016;
+const CInt CSIDL_COMMON_PROGRAMS        = 0x0017;
+const CInt CSIDL_COMMON_STARTUP         = 0x0018;
+const CInt CSIDL_COMMON_DESKTOPDIRECTORY= 0x0019;
+const CInt CSIDL_APPDATA                = 0x001A;
+const CInt CSIDL_PRINTHOOD              = 0x001B;
+const CInt CSIDL_LOCAL_APPDATA          = 0x001C;
+const CInt CSIDL_COOKIES                = 0x0021;
+const CInt CSIDL_INTERNET_CACHE         = 0x0020;
+const CInt CSIDL_HISTORY                = 0x0022;
+const CInt CSIDL_COMMON_FAVORITES       = 0x002F;
+const CInt CSIDL_SYSTEM                 = 0x0025;
+const CInt CSIDL_PROGRAM_FILES          = 0x0026;
+const CInt CSIDL_PROGRAM_FILESX86       = 0x002A;
+
+// =====================================================================
+// 9. Ergonomic macros: pick the W variant at the call site.
+//
+// These mirror the macros you'd reach for in Win32 code ("MessageBox"
+// instead of "MessageBoxW") so a project using windows.c3i can write
+// code that follows the modern "Unicode everywhere" pattern.
+// =====================================================================
+
+macro Win32_BOOL   deleteFile(Win32_LPCWSTR lpFileName)                        @if(env::WIN32) { return deleteFileW(lpFileName); }
+macro Win32_BOOL   copyFile(Win32_LPCWSTR src, Win32_LPCWSTR dst, Win32_BOOL fail) @if(env::WIN32) { return copyFileW(src, dst, fail); }
+macro Win32_BOOL   moveFile(Win32_LPCWSTR src, Win32_LPCWSTR dst)              @if(env::WIN32) { return moveFileW(src, dst); }
+macro Win32_BOOL   moveFileEx(Win32_LPCWSTR src, Win32_LPCWSTR dst, Win32_DWORD flags) @if(env::WIN32) { return moveFileExW(src, dst, flags); }
+macro Win32_BOOL   createDirectory(Win32_LPCWSTR p, Win32_LPSECURITY_ATTRIBUTES sa) @if(env::WIN32) { return createDirectoryW(p, sa); }
+macro Win32_BOOL   removeDirectory(Win32_LPCWSTR p)                            @if(env::WIN32) { return removeDirectoryW(p); }
+macro Win32_DWORD  getCurrentDirectory(Win32_DWORD n, Win32_LPWSTR b)           @if(env::WIN32) { return getCurrentDirectoryW(n, b); }
+macro Win32_BOOL   setCurrentDirectory(Win32_LPCWSTR p)                         @if(env::WIN32) { return setCurrentDirectoryW(p); }
+macro Win32_DWORD  getModuleFileName(Win32_HMODULE m, Win32_LPWSTR b, Win32_DWORD n) @if(env::WIN32) { return getModuleFileNameW(m, b, n); }
+macro Win32_HMODULE loadLibrary(Win32_LPCWSTR lpFileName)                      @if(env::WIN32) { return loadLibraryW(lpFileName); }
+macro Win32_HMODULE getModuleHandle(Win32_LPCWSTR lpModuleName)                 @if(env::WIN32) { return getModuleHandleW(lpModuleName); }
+macro Win32_BOOL   getTempPath(Win32_DWORD n, Win32_LPWSTR b)                   @if(env::WIN32) { return getTempPathW(n, b); }
+macro Win32_LSTATUS regOpenKeyEx(Win32_HKEY hKey, Win32_LPCWSTR lpSubKey, Win32_DWORD ulOptions, Win32_SAM samDesired, Win32_PHKEY phkResult) @if(env::WIN32) { return regOpenKeyExW(hKey, lpSubKey, ulOptions, samDesired, phkResult); }
+macro Win32_LSTATUS regCreateKeyEx(Win32_HKEY hKey, Win32_LPCWSTR lpSubKey, Win32_DWORD reserved, Win32_LPWSTR cls, Win32_DWORD opt, Win32_SAM samDesired, Win32_LPSECURITY_ATTRIBUTES sa, Win32_PHKEY result, Win32_LPDWORD disp) @if(env::WIN32) { return regCreateKeyExW(hKey, lpSubKey, reserved, cls, opt, samDesired, sa, result, disp); }
+macro Win32_LSTATUS regQueryValueEx(Win32_HKEY hKey, Win32_LPCWSTR lpValueName, Win32_LPDWORD lpReserved, Win32_LPDWORD lpType, Win32_LPBYTE lpData, Win32_LPDWORD lpcbData) @if(env::WIN32) { return regQueryValueExW(hKey, lpValueName, lpReserved, lpType, lpData, lpcbData); }
+macro Win32_LSTATUS regSetValueEx(Win32_HKEY hKey, Win32_LPCWSTR lpValueName, Win32_DWORD dwReserved, Win32_DWORD dwType, Win32_LPCBYTE lpData, Win32_DWORD cbData) @if(env::WIN32) { return regSetValueExW(hKey, lpValueName, Reserved, dwType, lpData, cbData); }
+macro Win32_LSTATUS regDeleteKey(Win32_HKEY hKey, Win32_LPCWSTR lpSubKey)       @if(env::WIN32) { return regDeleteKeyW(hKey, lpSubKey); }
+macro Win32_LSTATUS regDeleteValue(Win32_HKEY hKey, Win32_LPCWSTR lpValueName)  @if(env::WIN32) { return regDeleteValueW(hKey, lpValueName); }
+macro Win32_LSTATUS regEnumKeyEx(Win32_HKEY hKey, Win32_DWORD idx, Win32_LPWSTR name, Win32_LPDWORD nameLen, Win32_LPDWORD reserved, Win32_LPWSTR cls, Win32_LPDWORD clsLen, Win32_LPFILETIME ft) @if(env::WIN32) { return regEnumKeyExW(hKey, idx, name, nameLen, reserved, cls, clsLen, ft); }
+macro Win32_HRESULT shGetFolderPath(Win32_HWND h, CInt folder, Win32_HANDLE token, Win32_DWORD flags, Win32_LPWSTR pszPath) @if(env::WIN32) { return shGetFolderPathW(h, folder, token, flags, pszPath); }
+macro Win32_HINSTANCE shellExecute(Win32_HWND hwnd, Win32_LPCWSTR op, Win32_LPCWSTR file, Win32_LPCWSTR params, Win32_LPCWSTR dir, CInt show) @if(env::WIN32) { return shellExecuteW(hwnd, op, file, params, dir, show); }
+macro void          outputDebugString(Win32_LPCWSTR s)                          @if(env::WIN32) { outputDebugStringW(s); }
+macro Win32_BOOL    createFile(Win32_LPCWSTR name, Win32_DWORD access, Win32_DWORD share, Win32_LPSECURITY_ATTRIBUTES sa, Win32_DWORD create, Win32_DWORD flags, Win32_HANDLE tmpl) @if(env::WIN32) { return createFileW(name, access, share, sa, create, flags, tmpl) != INVALID_HANDLE_VALUE; }
